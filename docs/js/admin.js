@@ -1,0 +1,72 @@
+/* Administrator screens: operators, registry and monitoring, labels, restrictions. */
+'use strict';
+var ADMIN_TABS = { users: ['מדבירים', 'Operators'], monitor: ['מאגר ומעקב', 'Registry and monitoring'], labels: ['תוויות ומינון', 'Labels and doses'], restrictions: ['הגבלות', 'Restrictions'] };
+function adminPage(root, tab) {
+  if (App.me.role !== 'admin') { go('#/'); return; }
+  tab = ADMIN_TABS[tab] ? tab : 'users';
+  var body = h('div', { class: 'col' }, loading());
+  put(root, h('div', { class: 'col' }, h('h1', {}, L('ניהול', 'Administration')), h('nav', { class: 'tabs' }, Object.keys(ADMIN_TABS).map(function (k) { return h('a', { href: '#/admin/' + k, class: k === tab ? 'on' : '' }, L(ADMIN_TABS[k])); })), body));
+  ({ users: adminUsers, monitor: adminMonitor, labels: adminLabels, restrictions: adminRestrictions })[tab](body).catch(function (e) { if (!e.handled) put(body, empty(errText(e))); });
+}
+function adminUsers(el) {
+  var draw = function (list) {
+    var ops = list.filter(function (u) { return u.role !== 'admin'; }), st = { pending: ['warn', 'ממתין לאישור', 'Pending'], active: ['ok', 'פעיל', 'Active'], blocked: ['bad', 'חסום', 'Blocked'], rejected: ['', 'נדחה', 'Rejected'], new: ['', 'טרם מילא פרטים', 'No details yet'] };
+    var set = function (u, s) { return function () { return api('admin.userSet', { id: u.id, status: s }).then(draw); }; };
+    put(el, ops.length ? ops.map(function (u) {
+      var p = u.profile || {}, c = u.verification, s = st[u.status];
+      return h('div', { class: 'card col' }, h('div', { class: 'row between' }, h('h2', {}, p.name || u.email), h('span', { class: 'tag ' + s[0] }, L(s[1], s[2]))), h('p', { class: 'mute' }, [u.email, p.phone, p.licenseNo && L('רישיון ', 'Licence ') + p.licenseNo + ', ' + L(META.licenses[p.licenseType]), p.licenseExpires].filter(Boolean).join(' · ')),
+        c && h('div', { class: 'note ' + (c.result === 'match' ? 'ok' : c.result === 'mismatch' ? 'bad' : 'warn') }, h('b', {}, L('בדיקה מול מאגר המשרד: ', 'Check against the Ministry list: ')), L(c.textHe, c.textEn), c.official && h('div', { class: 'small' }, L('רשום במאגר: ', 'On record: ') + [c.official.name, c.official.city, c.official.type, c.official.phone, c.official.expires].filter(Boolean).join(', '))),
+        u.status === 'pending' && h('p', { class: 'small mute' }, L('התאמה מראה שהרישיון קיים, לא שהנרשם הוא בעליו. לפני אישור כדאי להתקשר לטלפון שרשום במאגר.', 'A match shows the licence exists, not that this person holds it. Before approving, call the phone number on the Ministry\'s record.')),
+        p.licenseNo && h('div', { class: 'row' }, u.status !== 'active' && btn(L('אישור', 'Approve'), set(u, 'active'), 'go sm'), u.status === 'pending' && btn(L('דחייה', 'Reject'), set(u, 'rejected'), 'sm'), u.status === 'active' && btn(L('חסימה', 'Block'), set(u, 'blocked'), 'sm bad'),
+          btn(L('בדיקת רישיון עכשיו', 'Check licence now'), function () { return openData(META.licensedResource, p.licenseNo).then(function (rows) { return api('admin.userVerify', { id: u.id, rows: rows }); }, function () { return api('admin.userVerify', { id: u.id }); }).then(draw); }, 'sm')));
+    }) : empty(L('עוד אין מדבירים רשומים. מי שנכנס עם דוא"ל וממלא פרטי רישיון יופיע כאן.', 'No operators yet. Anyone who signs in and fills in licence details will appear here.')));
+  };
+  return api('admin.users').then(draw);
+}
+function adminMonitor(el) {
+  return Promise.all([api('admin.status'), api('admin.updates')]).then(function (r) {
+    var s = r[0], pending = r[1].filter(function (u) { return u.status === 'pending'; }), again = function () { return adminMonitor(el); };
+    var done = function (x) { App.home = null; toast(x.count + L(' תכשירים, ', ' products, ') + x.changes + L(' שינויים', ' changes')); return again(); };
+    put(el, h('div', { class: 'card col' }, h('h2', {}, L('מאגר התכשירים', 'Product registry')), h('p', {}, s.registry.full ? L('עודכן ב-', 'Updated ') + when(s.registry.at, true) : L('המאגר המלא עוד לא נטען', 'The full registry has not been loaded')), h('p', { class: 'small mute' }, L('השרת מושך את המאגר מדי יום. אם האתר הממשלתי חוסם אותו, אפשר למשוך מהדפדפן הזה.', 'The server fetches the registry daily. If the government site blocks it, fetch it from this browser.')), h('div', { class: 'row' }, btn(L('עדכון עכשיו', 'Update now'), function () { return registryFromBrowser().then(done); }, 'go'), !DEMO && btn(L('בדיקת משיכה מהשרת', 'Test server fetch'), function () { return api('admin.registrySync').then(done); }))),
+      h('div', { class: 'card col tight' }, h('h2', {}, L('זיהוי תמונות וקריאת תוויות', 'Photo identification and label reading')), h('p', {}, s.ai ? L('פעיל, מודל ', 'Active, model ') + s.model : L('כבוי. להפעלה יש להוסיף ANTHROPIC_API_KEY במאפייני הסקריפט.', 'Off. To enable, add ANTHROPIC_API_KEY to the script properties.')), !DEMO && h('p', { class: 'small mute' }, L('הודעות דוא"ל שנותרו היום: ', 'Emails left today: ') + s.mailLeft)),
+      pending.length ? [h('h2', {}, L('פריטים לבדיקה', 'Items to review')), h('div', { class: 'list' }, pending.map(function (u) { var set = function (p) { return function () { return api('admin.updateSet', { id: u.id, publish: p }).then(again); }; }; return updateItem(u, h('div', { class: 'row' }, btn(L('פרסום למדבירים', 'Publish'), set(true), 'go sm'), btn(L('התעלמות', 'Dismiss'), set(false), 'sm'), u.kind === 'restriction' && btn(L('יצירת הגבלה', 'Create a restriction'), function () { restrictionEdit({ title: u.title[0], titleEn: u.title[1], url: u.url }, again); }, 'sm'))); }))] : null,
+      h('div', { class: 'row between' }, h('h2', {}, L('מקורות', 'Sources')), s.ai && btn(L('חיפוש עדכונים עכשיו', 'Search for updates now'), function () { return api('admin.monitorNow').then(function () { toast(L('החיפוש התחיל. התוצאות יופיעו כאן בתוך כמה שעות', 'Search started. Results will appear here within a few hours')); }); }, 'sm')),
+      sourceRows(s.sources, function (x) { return x.auto ? null : btn(L('בדקתי היום', 'Checked today'), function () { return api('admin.sourceChecked', { id: x.id }).then(again); }, 'sm'); }));
+  });
+}
+function adminLabels(el) {
+  var st = { none: ['', 'חסר', 'Missing'], reading: ['info', 'בקריאה', 'Reading'], review: ['warn', 'לבדיקה', 'To review'], approved: ['ok', 'מאושר', 'Approved'], failed: ['bad', 'לא נקרא', 'Unreadable'] }, s = { f: '' };
+  return Promise.all([api('admin.labels'), api('admin.status')]).then(function (r) {
+    var list = r[0], ai = r[1].ai, box = h('div', { class: 'col' }), n = function (k) { return list.filter(function (l) { return l.status === k; }).length; };
+    var draw = function () { var f = list.filter(function (l) { return !s.f || l.status === s.f; }); put(box, f.length ? h('div', { class: 'list' }, f.map(function (l) { return h('div', {}, h('div', { class: 'grow' }, h('b', {}, l.name), h('div', { class: 'small mute' }, l.regNo + ' · ', h('span', { class: 'ltr' }, l.ingredients)), !l.labelUrl && h('div', { class: 'small', style: 'color:var(--amber)' }, L('אין תווית במאגר', 'No label in the registry'))), h('span', { class: 'tag ' + st[l.status][0] }, L(st[l.status][1], st[l.status][2])), btn(L('פתיחה', 'Open'), function () { labelEdit(l, ai, function () { adminLabels(el); }); }, 'sm')); })) : empty(L('אין תוויות במצב הזה.', 'No labels in this state.'))); }; draw();
+    put(el, h('p', { class: 'mute' }, L('המינון מופיע רק בקובץ התווית. הוא מוצג למדבירים אחרי שהשוו אותו לתווית ואישרו.', 'Doses appear only in the label file. Operators see a dose only after someone compared it with the label and approved it.')), chips(s, 'f', L('מצב', 'Status'), Object.keys(st).reduce(function (o, k) { if (n(k)) o[k] = [st[k][1] + ' ' + n(k), st[k][2] + ' ' + n(k)]; return o; }, {}), { change: draw }), box);
+  });
+}
+function labelEdit(l, ai, after) {
+  var d = JSON.parse(JSON.stringify(l.data || {})); d.uses = d.uses && d.uses.length ? d.uses : [{ purposes: [] }]; d.warnText = (d.warnings || []).join('\n');
+  modal(l.name, function (close) {
+    var uses = h('div', { class: 'col' }), purp = {}; l.purposes.forEach(function (p) { purp[p] = [p, p]; });
+    var draw = function () { put(uses, d.uses.map(function (u, i) { return h('div', { class: 'opt' }, chips(u, 'purposes', L('מזיקי יעד', 'Target pests'), purp, { multi: true }), field(u, 'dose', L('מינון, בדיוק כמו בתווית', 'Dose, exactly as on the label'), { area: true, max: 400 }), h('div', { class: 'grid' }, field(u, 'site', L('מקום', 'Site')), field(u, 'method', L('שיטה', 'Method')), field(u, 'mixAmount', L('כמות תכשיר', 'Product amount'), { type: 'number' }), field(u, 'mixUnit', L('יחידה', 'Unit'), { placeholder: 'מ"ל' }), field(u, 'perLiters', L('לכמה ליטר מים', 'In how many litres'), { type: 'number' }), field(u, 'm2PerLiter', L('מ"ר לכל ליטר תמיסה', 'm² per litre of mixture'), { type: 'number' })), field(u, 'notes', L('הערות', 'Notes')), d.uses.length > 1 && btn(L('הסרה', 'Remove'), function () { d.uses.splice(i, 1); draw(); }, 'link')); }), btn(L('שימוש נוסף', 'Another use'), function () { d.uses.push({ purposes: [] }); draw(); }, 'sm')); }; draw();
+    var save = function (ok) { return function () { d.warnings = d.warnText.split('\n').filter(Boolean); return api('admin.labelSave', { regNo: l.regNo, data: d, approve: ok }).then(function () { close(); toast(ok ? L('המינון אושר', 'Dose approved') : L('הטיוטה נשמרה', 'Draft saved')); after(); }); }; };
+    return [h('div', { class: 'row' }, l.labelUrl ? h('a', { class: 'btn sm', href: l.labelUrl, target: '_blank', rel: 'noopener' }, L('פתיחת התווית', 'Open the label')) : null, ai && l.labelUrl && l.status !== 'reading' && btn(L('קריאה אוטומטית', 'Read automatically'), function () { return api('admin.labelRead', { regNo: l.regNo }).then(function () { close(); toast(L('הקריאה התחילה, הטיוטה תופיע כאן בהמשך', 'Reading started, the draft will appear here later')); after(); }); }, 'sm')),
+      l.by === 'ai' && l.status === 'review' && h('p', { class: 'note warn' }, L('הטיוטה נקראה אוטומטית. יש להשוות כל מספר לתווית לפני אישור.', 'This draft was read automatically. Compare every number with the label before approving.')), uses,
+      field(d, 'allowedSites', L('היכן מותר ואסור', 'Permitted and forbidden sites'), { area: true, max: 500 }), field(d, 'reentry', L('כניסה חוזרת ואוורור', 'Re-entry and ventilation')), field(d, 'warnText', L('אזהרות, אחת בכל שורה', 'Warnings, one per line'), { area: true }), field(d, 'firstAid', L('עזרה ראשונה', 'First aid'), { area: true, max: 800 }),
+      h('div', { class: 'row' }, btn(L('השוויתי לתווית, אישור', 'Compared with the label, approve'), save(true), 'go'), btn(L('שמירת טיוטה', 'Save draft'), save(false)))];
+  });
+}
+function restrictionEdit(x, after) {
+  x = Object.assign({ effect: 'ban', sites: [], forms: [], active: true }, x);
+  if (Array.isArray(x.title)) { x.titleEn = x.title[1]; x.title = x.title[0]; }
+  modal(L('הגבלה', 'Restriction'), function (close) {
+    return [field(x, 'title', L('מה השתנה', 'What changed'), { req: true, max: 200 }), chips(x, 'effect', L('השפעה', 'Effect'), { ban: ['לא להמליץ', 'Do not recommend'], warn: ['להציג אזהרה', 'Show a warning'] }), h('div', { class: 'grid' }, field(x, 'regNo', L('מספר רישום', 'Registration number'), { mode: 'numeric' }), field(x, 'ingredient', L('או חומר פעיל, באנגלית', 'Or active ingredient'), { dir: 'ltr' })), chips(x, 'forms', L('רק בצורות האלה', 'Only these forms'), META.forms, { multi: true }), chips(x, 'sites', L('רק במקומות האלה. ריק: בכל מקום', 'Only these sites. Empty: everywhere'), META.sites, { multi: true }), field(x, 'url', L('קישור למקור', 'Link to source'), { dir: 'ltr' }), check(x, 'active', L('פעילה', 'Active')),
+      btn(L('שמירה', 'Save'), function () { return api('admin.restrictionSave', { restriction: x }).then(function () { close(); return after(); }); }, 'go')];
+  });
+}
+function adminRestrictions(el) {
+  return api('admin.restrictions').then(function (d) {
+    var again = function () { return adminRestrictions(el); }, tag = function (r) { return h('span', { class: 'tag ' + (r.effect === 'ban' ? 'bad' : 'warn') }, r.effect === 'ban' ? L('לא מומלץ', 'Not recommended') : L('אזהרה', 'Warning')); };
+    put(el, h('p', { class: 'mute' }, L('המאגר הממשלתי לא מפרט הגבלות לפי סוג מקום. כשהמשרד משנה היתר, למשל משטח פתוח לדירות, מעדכנים כאן והתוכניות משתנות מיד.', 'The government registry does not list limits by type of site. When the Ministry changes a permit, for example from open areas to homes, update it here and plans change at once.')), h('div', {}, btn(L('הגבלה חדשה', 'New restriction'), function () { restrictionEdit({}, again); }, 'go', 'plus')),
+      d.own.length ? h('div', { class: 'list' }, d.own.map(function (r) { return h('div', { style: r.active ? '' : 'opacity:.55' }, h('div', { class: 'grow' }, h('b', {}, L(r.title)), h('div', { class: 'small mute' }, [r.regNo, r.ingredient, r.sites.map(function (s) { return L(META.sites[s]); }).join(', ')].filter(Boolean).join(' · '))), tag(r), btn(L('עריכה', 'Edit'), function () { restrictionEdit(r, again); }, 'sm')); })) : null,
+      h('h2', {}, L('הגבלות מובנות', 'Built-in restrictions')), h('div', { class: 'list' }, d.builtin.map(function (r) { return h('div', {}, h('span', { class: 'grow' }, L(r.title)), tag(r)); })));
+  });
+}
