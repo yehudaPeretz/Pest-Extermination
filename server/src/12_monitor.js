@@ -27,9 +27,10 @@ function daily() {
     withLock_(function () { sourceSave_('registry', { ok: false, note: ['השרת לא הצליח למשוך את המאגר. אפשר לעדכן מהדפדפן במסך הניהול', 'The server could not fetch the registry. Update it from the browser in the admin screen'] }); });
   }
   try { labelsCheck_(); } catch (e) { console.error('labels: ' + e); }
+  try { knowledgeScan_(); } catch (e) { console.error('knowledge: ' + e); }
   try { recheckLicenses_(); } catch (e) { console.error('licenses: ' + e); }
 }
-function hourly() { jobsPoll_(); }
+function hourly() { jobsPoll_(); knowledgeSubmit_(); }
 function weekly() { if (aiReady_()) monitorStart_(); remindManual_(); }
 
 /** A changed file behind the same link also puts the approved dose on hold. */

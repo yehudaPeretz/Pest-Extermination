@@ -27,10 +27,10 @@ function planBuild_(visit, user, reg) {
   license.mine = mine; license.covers = mine ? licenseCovers_(license, mine) : null;
 
   var prevention = [], treatment = [], seen = {};
-  var push = function (list, kind, pestId, text) {
+  var push = function (list, kind, pestId, text, src) {
     var key = kind + text[0];
     if (seen[key]) { if (seen[key].pests.indexOf(pestId) < 0) seen[key].pests.push(pestId); return; }
-    seen[key] = { id: kind + (list.length + 1), text: text, pests: [pestId], areas: byPest[pestId].areas };
+    seen[key] = { id: kind + (list.length + 1), text: text, pests: [pestId], areas: byPest[pestId].areas, src: src || null };
     list.push(seen[key]);
   };
   // what the operator photographed comes first
@@ -43,6 +43,9 @@ function planBuild_(visit, user, reg) {
     var k = PESTS[id];
     k.prevention.concat(k.base ? COMMON[k.base].prevention : []).forEach(function (t) { push(prevention, 'p', id, t); });
     k.treat.forEach(function (t) { push(treatment, 't', id, t); });
+    var mine = (reg.knowledge || {})[id] || {}; // approved statements from the operator's own library
+    (mine.prevention || []).slice(0, K_PER_PEST).forEach(function (x) { push(prevention, 'p', id, x.text, x.src); });
+    (mine.treatment || []).slice(0, K_PER_PEST).forEach(function (x) { push(treatment, 't', id, x.text, x.src); });
   });
 
   var chemical = ids.map(function (id) { return chemicalFor_(id, site, q, reg, now, license); });
@@ -56,7 +59,7 @@ function planBuild_(visit, user, reg) {
     at: now, version: CONFIG.VERSION, registryAt: reg.info.at, registryFull: reg.info.full, registryStale: reg.info.stale,
     pests: ids.map(function (id) { return { pestId: id, name: PESTS[id].name, areas: byPest[id].areas, count: byPest[id].count, active: byPest[id].active }; }),
     license: license, prevention: prevention, treatment: treatment, advice: advice, chemical: chemical,
-    safety: safetyFor_(q, site, chemical), followUp: { days: followDays, text: ['ביקורת חוזרת בעוד ' + followDays + ' ימים: לספור לכידות, לבדוק סימנים חדשים ולהשוות לתמונות', 'Follow-up in ' + followDays + ' days: count catches, look for fresh signs and compare photos'] }
+    safety: safetyFor_(q, site, chemical).concat(libraryNotes_(reg, ids, 'safety')), followUp: { days: followDays, text: ['ביקורת חוזרת בעוד ' + followDays + ' ימים: לספור לכידות, לבדוק סימנים חדשים ולהשוות לתמונות', 'Follow-up in ' + followDays + ' days: count catches, look for fresh signs and compare photos'] }
   };
 }
 
@@ -100,7 +103,7 @@ function chemicalFor_(pestId, site, q, reg, now, license) {
     });
   });
   options.sort(function (a, b) { return b.score - a.score || a.name.localeCompare(b.name, 'he'); });
-  return { pestId: pestId, notes: k.chem, options: options.slice(0, 6), total: options.length, blocked: blocked };
+  return { pestId: pestId, notes: k.chem.concat(libraryNotes_(reg, [pestId], 'chemical')), options: options.slice(0, 6), total: options.length, blocked: blocked };
 }
 function sameActive_(prev, p) {
   if (p.name && prev.indexOf(p.name.toLowerCase()) >= 0) return true;
@@ -124,6 +127,14 @@ function safetyFor_(q, site, chemical) {
   out.push(['מרכז ארצי למידע בהרעלות: ' + CONFIG.POISON_CENTER, 'National Poison Information Center: ' + CONFIG.POISON_CENTER]);
   return out;
 }
+/** Library statements shown as plain lines, with the file they came from. */
+function libraryNotes_(reg, ids, kind) {
+  var seen = {}, out = [];
+  ids.forEach(function (id) { (((reg.knowledge || {})[id] || {})[kind] || []).slice(0, K_PER_PEST).forEach(function (x) {
+    if (!seen[x.text[0]]) { seen[x.text[0]] = 1; out.push([x.text[0] + ' (' + x.src + ')', x.text[1] + ' (' + x.src + ')']); }
+  }); });
+  return out;
+}
 function planContext_() {
-  return { products: dbFind('Products'), labels: labelsMap_(), restrictions: restrictions_(), info: registryInfo_() };
+  return { knowledge: knowledgeUse_(), products: dbFind('Products'), labels: labelsMap_(), restrictions: restrictions_(), info: registryInfo_() };
 }

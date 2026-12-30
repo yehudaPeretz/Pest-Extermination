@@ -1,12 +1,12 @@
 /* Administrator screens: operators, registry and monitoring, labels, restrictions. */
 'use strict';
-var ADMIN_TABS = { users: ['מדבירים', 'Operators'], monitor: ['מאגר ומעקב', 'Registry and monitoring'], labels: ['תוויות ומינון', 'Labels and doses'], restrictions: ['הגבלות', 'Restrictions'] };
+var ADMIN_TABS = { users: ['מדבירים', 'Operators'], monitor: ['מאגר ומעקב', 'Registry and monitoring'], labels: ['תוויות ומינון', 'Labels and doses'], knowledge: ['מקורות ידע', 'Knowledge sources'], restrictions: ['הגבלות', 'Restrictions'] };
 function adminPage(root, tab) {
   if (App.me.role !== 'admin') { go('#/'); return; }
   tab = ADMIN_TABS[tab] ? tab : 'users';
   var body = h('div', { class: 'col' }, loading());
   put(root, h('div', { class: 'col' }, h('h1', {}, L('ניהול', 'Administration')), h('nav', { class: 'tabs' }, Object.keys(ADMIN_TABS).map(function (k) { return h('a', { href: '#/admin/' + k, class: k === tab ? 'on' : '' }, L(ADMIN_TABS[k])); })), body));
-  ({ users: adminUsers, monitor: adminMonitor, labels: adminLabels, restrictions: adminRestrictions })[tab](body).catch(function (e) { if (!e.handled) put(body, empty(errText(e))); });
+  ({ users: adminUsers, monitor: adminMonitor, labels: adminLabels, knowledge: adminKnowledge, restrictions: adminRestrictions })[tab](body).catch(function (e) { if (!e.handled) put(body, empty(errText(e))); });
 }
 function adminUsers(el) {
   var draw = function (list) {
@@ -52,6 +52,26 @@ function labelEdit(l, ai, after) {
       l.by === 'ai' && l.status === 'review' && h('p', { class: 'note warn' }, L('הטיוטה נקראה אוטומטית. יש להשוות כל מספר לתווית לפני אישור.', 'This draft was read automatically. Compare every number with the label before approving.')), uses,
       field(d, 'allowedSites', L('היכן מותר ואסור', 'Permitted and forbidden sites'), { area: true, max: 500 }), field(d, 'reentry', L('כניסה חוזרת ואוורור', 'Re-entry and ventilation')), field(d, 'warnText', L('אזהרות, אחת בכל שורה', 'Warnings, one per line'), { area: true }), field(d, 'firstAid', L('עזרה ראשונה', 'First aid'), { area: true, max: 800 }),
       h('div', { class: 'row' }, btn(L('השוויתי לתווית, אישור', 'Compared with the label, approve'), save(true), 'go'), btn(L('שמירת טיוטה', 'Save draft'), save(false)))];
+  });
+}
+function adminKnowledge(el) {
+  var st = { queued: ['', 'ממתין לקריאה', 'Waiting'], reading: ['info', 'בקריאה', 'Reading'], review: ['warn', 'לבדיקה', 'To review'], approved: ['ok', 'בשימוש', 'In use'], empty: ['', 'אין תוכן רלוונטי', 'Nothing relevant'], failed: ['bad', 'לא נקרא', 'Not read'], unsupported: ['', 'לא נתמך', 'Not supported'] }, x = { link: '' };
+  var draw = function (d) {
+    put(el, h('p', { class: 'mute' }, L('הקבצים בתיקייה נקראים פעם אחת והופכים למשפטים קצרים לפי מזיק. אחרי אישור הם משמשים בזיהוי התמונות ובתוכנית הטיפול, עם שם הקובץ. מינונים לא נלקחים מכאן, רק מתוויות.', 'Files in the folder are read once into short statements per pest. Once approved, they are used in photo identification and in the plan, with the file name. Doses are never taken from here, only from labels.')),
+      h('div', { class: 'card col' }, d.folder ? h('h2', {}, L('תיקייה: ', 'Folder: ') + d.folder) : h('h2', {}, L('חיבור תיקייה מ-Google Drive', 'Connect a Google Drive folder')), d.at && h('p', { class: 'small mute' }, d.files.length + L(' קבצים, נסרק ב-', ' files, scanned ') + when(d.at, true) + L('. קבצים חדשים נאספים מדי יום.', '. New files are picked up daily.')),
+        field(x, 'link', d.folder ? L('החלפת תיקייה, קישור', 'Replace the folder, link') : L('קישור לתיקייה', 'Folder link'), { dir: 'ltr', max: 500 }), h('div', { class: 'row' }, btn(L('חיבור', 'Connect'), function () { return api('admin.knowledgeFolder', x).then(draw); }, d.folder ? '' : 'go'), d.folder && btn(L('סריקה וקריאה עכשיו', 'Scan and read now'), function () { return api('admin.knowledgeSync').then(draw); }, 'go'))),
+      !d.ai && h('p', { class: 'note warn' }, L('קריאת הקבצים דורשת ANTHROPIC_API_KEY במאפייני הסקריפט.', 'Reading files needs ANTHROPIC_API_KEY in the script properties.')), d.more && h('p', { class: 'note warn' }, L('נסרקו 400 הקבצים הראשונים בלבד.', 'Only the first 400 files were scanned.')),
+      d.files.length ? h('div', { class: 'list' }, d.files.map(function (f) { var s = st[f.status]; return h('div', {}, h('div', { class: 'grow' }, h('b', {}, f.name), f.summary && h('div', { class: 'small' }, f.summary), f.note && h('div', { class: 'small', style: 'color:var(--amber)' }, L(f.note)), f.used ? h('div', { class: 'small mute' }, f.used + L(' משפטים בשימוש', ' statements in use')) : null), h('span', { class: 'tag ' + s[0] }, L(s[1], s[2])),
+        f.status === 'review' || f.status === 'approved' ? btn(L('פתיחה', 'Open'), function () { return api('admin.knowledgeGet', { id: f.id }).then(function (k) { knowledgeEdit(k, draw); }); }, 'sm') : f.status === 'failed' ? btn(L('ניסיון חוזר', 'Retry'), function () { return api('admin.knowledgeRetry', { id: f.id }).then(draw); }, 'sm') : null); })) : null);
+  };
+  return api('admin.knowledge').then(draw);
+}
+function knowledgeEdit(k, after) {
+  var kinds = { identify: ['זיהוי', 'Identification'], prevention: ['מניעה', 'Prevention'], treatment: ['טיפול ללא תכשיר', 'Non-chemical treatment'], chemical: ['שימוש בתכשיר', 'Product use'], safety: ['בטיחות', 'Safety'] };
+  modal(k.name, function (close) {
+    k.items.forEach(function (i) { i.keep = true; });
+    return [h('p', { class: 'mute' }, L('יש להשוות לקובץ, לתקן או להוריד סימון ממה שלא נכון.', 'Compare with the file, and correct or untick anything wrong.')), k.items.map(function (i) { return h('div', { class: 'opt' }, check(i, 'keep', L(kinds[i.kind]) + ' · ' + i.pestIds.map(pestName).join(', ') + (i.where ? ' · ' + i.where : '')), field(i, 'he', L('נוסח', 'Hebrew text'), { area: true, max: 400 })); }),
+      btn(L('אישור ושימוש במערכת', 'Approve and use'), function () { return api('admin.knowledgeApprove', { id: k.id, items: k.items.filter(function (i) { return i.keep; }) }).then(function (d) { close(); toast(L('הידע נכנס לשימוש', 'Now in use')); after(d); }); }, 'go')];
   });
 }
 function restrictionEdit(x, after) {

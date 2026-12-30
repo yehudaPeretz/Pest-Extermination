@@ -51,6 +51,12 @@ var ADMIN_ACTIONS = {
     withLock_(function () { sourceSave_(p.id, { ok: true, note: ['נבדק ידנית', 'Checked manually'] }); });
     return sourcesView_();
   },
+  'admin.knowledge': function () { jobsPoll_(); return knowledgeView_(); },
+  'admin.knowledgeFolder': function (u, p) { return knowledgeFolderSet_(p); },
+  'admin.knowledgeSync': function () { return knowledgeSync_(); },
+  'admin.knowledgeGet': function (u, p) { return knowledgeGet_(p); },
+  'admin.knowledgeApprove': function (u, p) { return knowledgeApprove_(p); },
+  'admin.knowledgeRetry': function (u, p) { return knowledgeRetry_(p); },
   'admin.monitorNow': function () { if (!aiReady_()) fail_('ai_off', 'החיפוש האוטומטי דורש מפתח Claude API', 'Automatic search needs a Claude API key'); monitorStart_(); return { ok: true }; }
 };
 

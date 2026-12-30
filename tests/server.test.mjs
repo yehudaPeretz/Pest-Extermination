@@ -239,3 +239,54 @@ test('knowledge base uses the registry vocabulary and has both languages', () =>
   const forms = { "ג'ל": 'gel', "פיתיון ג'ל": 'gel', 'פתיון מוכן לשימוש בלוקים': 'bait', 'פיתיון מוכן לשימוש גרגרים': 'bait', 'תרכיז רחיף': 'spray', 'תרכיז מתחלב': 'spray', 'מיקרואמולסיה': 'spray', 'תרכיז נוזלי': 'spray', 'אבקה': 'dust', 'אבקה רטיבה': 'spray', 'תרסיס': 'aerosol', '': 'other' };
   for (const [k, v] of Object.entries(forms)) assert.equal(ctx.formOf_(k).id, v, k);
 });
+
+test('knowledge folder: read, review, then used in the plan and the photo prompt', () => {
+  const s = boot(), o = operator(s), v = visit(s, o.t), ph = s.ok('photos.add', { visitId: v.id, areaId: 'a1', data: '/9j/4AAQ' }, o.t);
+  const iter = a => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
+  const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  const blob = b => ({ getBytes: () => b, setContentType() { return this; }, getDataAsString: () => 'x' });
+  let modified = 1000;
+  const file = (id, name, mime) => ({ getId: () => id, getName: () => name, getMimeType: () => mime, getSize: () => 100, getLastUpdated: () => new Date(modified), getBlob: () => blob([37, 80]), setTrashed() {} });
+  let files = [file('A', 'תיקנים.pdf', 'application/pdf'), file('V', 'סרט.mp4', 'video/mp4')];
+  const sub = { getName: () => 'שיעור 2', getFiles: () => iter([file('B', 'עכברים.docx', DOCX)]), getFolders: () => iter([]) };
+  s.ctx.DriveApp.getFolderById = id => { if (id.startsWith('missing')) throw new Error('none'); return { getName: () => 'קורס', getFiles: () => iter(files), getFolders: () => iter([sub]) }; };
+  s.ctx.DriveApp.getFileById = id => file(id, 'n', 'x');
+  s.ctx.Utilities.unzip = () => [{ getName: () => 'word/document.xml', getDataAsString: () => '<w:p><w:t>עכבר &amp; חולדה</w:t></w:p>' }];
+  assert.equal(s.err('admin.knowledgeFolder', { link: 'https://drive.google.com/drive/folders/missing_1234567890' }, o.admin).code, 'no_folder');
+  assert.equal(s.err('admin.knowledge', {}, o.t).code, 'unknown');
+  s.ok('admin.knowledgeFolder', { link: 'https://drive.google.com/drive/folders/abcdefghij1234567890?usp=sharing' }, o.admin);
+
+  s.state.props.ANTHROPIC_API_KEY = 'k';
+  const sent = [], out = { relevant: true, summary: 'סיכום', items: [['identify', 'שני פסים כהים', 'Two dark stripes'], ['prevention', 'לאטום ארונות', 'Seal cabinets'], ['chemical', 'לא ליד חום', 'Not near heat'], ['safety', 'לכסות מזון', 'Cover food'], ['bogus', 'x', 'x']].map(([kind, he, en]) => ({ pestIds: ['german_cockroach', 'nope'], kind, he, en, where: 'עמ\' 3' })) };
+  const R = t => ({ getResponseCode: () => 200, getContentText: () => t, getHeaders: () => ({}) });
+  s.ctx.UrlFetchApp.fetch = (url, opt) => {
+    if (opt.payload) sent.push(JSON.parse(opt.payload));
+    if (url.endsWith('/results')) return R(JSON.stringify({ result: { type: 'succeeded', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(out) }] } } }));
+    if (url.endsWith('/v1/messages')) return R(JSON.stringify({ stop_reason: 'end_turn', model: 'm', content: [{ type: 'text', text: JSON.stringify({ quality: 'good', qualityNote: '', summary: '', findings: [] }) }] }));
+    return R(JSON.stringify({ id: 'b', processing_status: 'ended' }));
+  };
+  const st = d => Object.fromEntries(d.files.map(f => [f.fileId, f.status]));
+  assert.deepEqual(st(s.ok('admin.knowledgeSync', {}, o.admin)), { A: 'reading', B: 'reading', V: 'unsupported' });
+  assert.ok(sent.some(b => b.requests[0].params.messages[0].content[0].source.data?.includes('עכבר & חולדה')));
+  assert.deepEqual(st(s.ok('admin.knowledge', {}, o.admin)), { A: 'review', B: 'review', V: 'unsupported' });
+
+  const plan = () => s.ok('visits.plan', { id: v.id }, o.t).plan;
+  assert.ok(!JSON.stringify(plan()).includes('לאטום ארונות')); // nothing before approval
+  const k = s.ok('admin.knowledgeGet', { id: 'k_A' }, o.admin);
+  assert.equal(k.items.length, 4);
+  s.ok('admin.knowledgeApprove', { id: 'k_A', items: k.items }, o.admin);
+  const p = plan();
+  assert.equal(p.prevention.find(a => a.text[0] === 'לאטום ארונות').src, 'תיקנים.pdf');
+  assert.ok(p.chemical[0].notes.some(n => n[0] === 'לא ליד חום (תיקנים.pdf)'));
+  assert.ok(p.safety.some(n => n[0].startsWith('לכסות מזון')));
+  s.ctx.fileB64_ = () => '/9j/4AAQ';
+  s.ok('photos.analyze', { id: ph.id }, o.t);
+  assert.ok(sent.at(-1).system[0].text.includes('Two dark stripes'));
+
+  modified = 2000; // a changed file is read again, and the approved text stays meanwhile
+  assert.equal(st(s.ok('admin.knowledgeSync', {}, o.admin)).A, 'reading');
+  assert.ok(JSON.stringify(plan()).includes('לאטום ארונות'));
+  files = [];
+  s.ok('admin.knowledgeSync', {}, o.admin);
+  assert.ok(!JSON.stringify(plan()).includes('לאטום ארונות'));
+});

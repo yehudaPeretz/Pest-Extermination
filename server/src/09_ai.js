@@ -68,7 +68,7 @@ function aiPhoto_(b64, mime, context, lang) {
   var body = {
     model: prop_('CLAUDE_MODEL', CONFIG.MODEL), max_tokens: 6000, fallbacks: 'default',
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: photoSchema_() } },
-    system: [{ type: 'text', text: photoPrompt_(lang), cache_control: { type: 'ephemeral' } }],
+    system: [{ type: 'text', text: photoPrompt_(lang) + knowledgeForPhotos_(), cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: [
       { type: 'image', source: { type: 'base64', media_type: mime, data: b64 } },
       { type: 'text', text: 'Site notes: ' + JSON.stringify(context) }
@@ -117,12 +117,14 @@ function jobsPoll_() {
         return;
       }
       var out = aiJson_(msg);
-      if (j.kind === 'label') labelRead_(j.ref, out); else monitorRead_(out);
+      if (j.kind === 'label') labelRead_(j.ref, out); else if (j.kind === 'knowledge') knowledgeRead_(j.ref, out); else monitorRead_(out);
       withLock_(function () { dbDelete('Jobs', j.id); });
       done++;
     } catch (e) {
       console.error('job ' + j.id + ': ' + e);
-      if (j.updated < Date.now() - days_(2)) withLock_(function () {
+      if (j.updated >= Date.now() - days_(2)) return;
+      if (j.kind === 'knowledge') knowledgeRead_(j.ref, null);
+      withLock_(function () {
         dbDelete('Jobs', j.id);
         if (j.kind === 'label') { var l = dbGet('Labels', 'l_' + j.ref); if (l && l.status === 'reading') { l.status = 'failed'; dbPut('Labels', l); } }
       });

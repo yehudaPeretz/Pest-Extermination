@@ -253,7 +253,7 @@ function stepPlan(el, v) {
 function actionRow(a) {
   var v = V.visit, st = v.progress[a.id], opts = { done: ['בוצע', 'Done'], client: ['הונחה הלקוח', 'Client told'], na: ['לא רלוונטי', 'Not relevant'] };
   var where = a.areas.map(function (id) { var x = v.areas.filter(function (y) { return y.id === id; })[0]; return x ? x.name : ''; }).filter(Boolean).join(', ');
-  return h('div', { class: 'act' }, h('div', {}, h('p', {}, L(a.text)), h('p', { class: 'small mute' }, a.pests.map(pestName).join(', ') + (where ? ' · ' + where : ''))),
+  return h('div', { class: 'act' }, h('div', {}, h('p', {}, L(a.text)), h('p', { class: 'small mute' }, a.pests.map(pestName).join(', ') + (where ? ' · ' + where : '') + (a.src ? ' · ' + L('מקור: ', 'Source: ') + a.src : ''))),
     h('div', { class: 'seg', role: 'group', 'aria-label': L('מצב', 'Status') }, Object.keys(opts).map(function (k) { return h('button', { type: 'button', 'aria-pressed': String(!!st && st.s === k), onclick: function () { v.progress[a.id] = { s: k, note: st ? st.note : '' }; dirty(); redraw(); } }, L(opts[k])); })));
 }
 function chemicalBlock(c, v, open) {
