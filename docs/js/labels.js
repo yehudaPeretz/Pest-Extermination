@@ -80,7 +80,7 @@ function smaller(src, max, q) {
   var k = Math.min(1, max / Math.max(src.width, src.height)), c = h('canvas'); c.width = Math.max(1, Math.round(src.width * k)); c.height = Math.max(1, Math.round(src.height * k));
   var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(src, 0, 0, c.width, c.height); return jpeg(c, q);
 }
-/** Draw at 200 dots per inch so small print stays readable, within what phones can open. */
+/** Draw at 200 dots per inch so small print stays readable, within what phones can open. The print intent keeps drawing while the tab is in the background. */
 function pdfPages(bytes) {
   return pdfReady().then(function (lib) { return lib.getDocument({ data: bytes, isEvalSupported: false }).promise; }).then(function (doc) {
     var out = { pages: [], thumb: '' }, n = Math.min(doc.numPages, 12);
@@ -90,7 +90,7 @@ function pdfPages(bytes) {
         var v = pg.getViewport({ scale: 1 }), k = Math.min(200 / 72, 4600 / Math.max(v.width, v.height), Math.sqrt(14e6 / (v.width * v.height)));
         v = pg.getViewport({ scale: Math.max(k, 1600 / Math.max(v.width, v.height)) });
         var c = h('canvas'); c.width = Math.floor(v.width); c.height = Math.floor(v.height);
-        return pg.render({ canvasContext: c.getContext('2d'), viewport: v, background: '#fff' }).promise.then(function () {
+        return pg.render({ canvasContext: c.getContext('2d'), viewport: v, background: '#fff', intent: 'print' }).promise.then(function () {
           var j = jpeg(c, 0.82); if (j.length > 5500000) j = jpeg(c, 0.6);
           out.pages.push(j); if (i === 1) out.thumb = smaller(c, 260, 0.7);
           c.width = c.height = 0; pg.cleanup(); return one(i + 1);
@@ -107,6 +107,11 @@ function bytesOf(b64) { var s = atob(b64), a = new Uint8Array(s.length); for (va
 function labelPrepare(regNo) {
   return api('admin.labelFile', { regNo: regNo }).then(function (f) { return pdfPages(bytesOf(f.data)).then(function (o) { return api('admin.labelImageSave', { regNo: regNo, url: f.url, pages: o.pages, thumb: o.thumb }); }); });
 }
+/** A label file the administrator downloaded: the Ministry's site opens in a browser but refuses Google's servers. */
+function labelFromFile(p, file) {
+  return file.arrayBuffer().then(function (b) { return pdfPages(new Uint8Array(b)); }).then(function (o) { return api('admin.labelImageSave', { regNo: p.regNo, url: p.file.url, pages: o.pages, thumb: o.thumb }); });
+}
+function fileName(url) { return decodeURIComponent(url.split('/').pop()).toLowerCase(); }
 function labelUpload(regNo, file) {
   var made = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name) ? file.arrayBuffer().then(function (b) { return pdfPages(new Uint8Array(b)); }) : imagePages(file);
   return made.then(function (o) { return api('admin.labelImageSave', { regNo: regNo, upload: true, pages: o.pages, thumb: o.thumb }); });
@@ -118,7 +123,7 @@ function adminImages(el) {
     var status = h('div', { role: 'status' }), failed = {}, stop = false;
     var row = function (p, note) {
       var i = h('input', { type: 'file', accept: 'application/pdf,image/*', hidden: true, onchange: function () { var f = i.files[0]; i.value = ''; if (!f) return; put(state, h('span', { class: 'spin' })); labelUpload(p.regNo, f).then(function () { toast(L('התמונה נשמרה', 'Picture saved')); return again(); }).catch(function (e) { put(state); if (!e.handled) toast(errText(e), true); }); } }), state = h('span');
-      return h('div', {}, h('div', { class: 'grow' }, h('b', {}, p.name), h('div', { class: 'small mute' }, L('רישום ', 'Reg. ') + p.regNo + ' · ' + p.holder), note && h('div', { class: 'small', style: 'color:var(--amber)' }, note)), state, btn(L('העלאת תווית', 'Upload a label'), function () { i.click(); }, 'sm'), i);
+      return h('div', {}, h('div', { class: 'grow' }, h('b', {}, p.name), h('div', { class: 'small mute' }, L('רישום ', 'Reg. ') + p.regNo + ' · ' + p.holder), note && h('div', { class: 'small', style: 'color:var(--amber)' }, note)), state, p.file && h('a', { class: 'btn sm', href: p.file.url, target: '_blank', rel: 'noopener' }, L('הקובץ', 'File')), btn(L('העלאת תווית', 'Upload a label'), function () { i.click(); }, 'sm'), i);
     };
     var run = function () {
       var q = need.slice(), n = 0, all = q.length;
@@ -127,9 +132,19 @@ function adminImages(el) {
       stop = false; failed = {}; tell();
       return Promise.all([next(), next()]).then(function () { return again(); }).then(function (x) { var k = Object.keys(failed).length; if (k) toast(k + L(' תוויות לא נטענו. אפשר לנסות שוב או להעלות ידנית', ' labels failed. Try again or upload them'), true); return x; });
     };
+    var many = h('input', { type: 'file', accept: 'application/pdf', multiple: true, hidden: true, onchange: function () {
+      var q = Array.prototype.slice.call(many.files), n = 0, bad = []; many.value = ''; if (!q.length) return;
+      var next = function () {
+        var f = q.shift(); if (!f) return again().then(function () { toast(n + L(' תוויות נשמרו', ' labels saved') + (bad.length ? L('. לא זוהו: ', '. Not matched: ') + bad.join(', ') : ''), bad.length > 0); });
+        put(status, h('p', { class: 'row' }, h('span', { class: 'spin' }), f.name));
+        var name = f.name.toLowerCase().replace(/ \(\d+\)(?=\.pdf$)/, ''), p = list.filter(function (x) { return x.file && fileName(x.file.url) === name; })[0];
+        return (p ? labelFromFile(p, f).then(function () { n++; }) : Promise.reject()).catch(function () { bad.push(f.name); }).then(next);
+      };
+      next().catch(function (e) { if (!e.handled) toast(errText(e), true); });
+    } });
     put(el, h('p', { class: 'mute' }, L('התמונות נוצרות מקובצי התוויות של המשרד. לתכשירים שאין להם תווית במאגר נלקחה תווית מאתר היצרן, כשנמצאה.', 'Pictures are made from the Ministry\'s label files. Where the registry has no label, the maker\'s own label is used when one was found.')),
       h('div', { class: 'card col' }, h('h2', {}, done + L(' מתוך ', ' of ') + list.length + L(' תכשירים עם תמונת תווית', ' products have a label picture')), need.length ? h('p', {}, need.length + L(' תוויות מחכות להכנה. התהליך נמשך כמה דקות, ואפשר לעצור ולהמשיך.', ' labels are waiting. This takes several minutes, and can be stopped and resumed.')) : h('p', { class: 'note ok' }, L('כל התוויות הידועות מוכנות.', 'All known labels are ready.')),
-        h('div', { class: 'row' }, need.length > 0 && btn(L('הכנת התמונות', 'Prepare the pictures'), run, 'go'), need.length > 0 && btn(L('עצירה', 'Stop'), function () { stop = true; }, 'sm')), status),
+        h('div', { class: 'row' }, need.length > 0 && btn(L('הכנת התמונות', 'Prepare the pictures'), run, 'go'), need.length > 0 && btn(L('עצירה', 'Stop'), function () { stop = true; }, 'sm'), need.length > 0 && btn(L('בחירת קבצים שהורדתי', 'Choose downloaded files'), function () { many.click(); }, 'sm'), many), need.length > 0 && h('p', { class: 'small mute' }, L('אתר המשרד חוסם הורדה מהשרת. אם ההכנה נכשלת, פותחים את "הקובץ" ליד התכשיר, שומרים במחשב ובוחרים כאן. אפשר כמה קבצים יחד, בלי לשנות את השם.', 'The Ministry site blocks downloads by the server. If preparing fails, open "File" next to the product, save it, and choose it here. Several at once is fine; keep the file names.')), status),
       need.length ? [h('h2', {}, L('מחכות להכנה', 'Waiting')), h('div', { class: 'list' }, need.map(function (p) { return row(p, p.image ? L('התווית התחלפה במאגר', 'The registry label changed') : ''); }))] : null,
       bare.length ? [h('h2', {}, L('לא נמצאה תווית', 'No label found')), h('p', { class: 'small mute' }, L('אפשר לצלם את התווית מהאריזה או להעלות קובץ מהיצרן.', 'Photograph the label on the package, or upload the maker\'s file.')), h('div', { class: 'list' }, bare.map(function (p) { return row(p); }))] : null);
   });
