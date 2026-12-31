@@ -57,7 +57,7 @@ var PESTS = {
   },
   american_cockroach: {
     name: ['תיקן אמריקאי', 'American cockroach'], group: 'insect', base: 'crawling', purposes: ['תיקנים'], forms: ['gel', 'bait', 'spray', 'dust', 'aerosol'], days: 30,
-    signs: ['גוף חום אדמדם 35 עד 40 מ"מ; גללים גליליים עם קצוות קהים; מגיע מביוב ומשוחות', 'Reddish brown, 35 to 40 mm; blunt cylindrical droppings; comes from sewers and manholes'],
+    signs: ['גוף חום אדמדם 35 עד 40 מ"מ; גללים שחורים, מוצקים ומעוגלים כמו פלפל גרוס גס; מגיע מביוב ומשוחות', 'Reddish brown, 35 to 40 mm; black, solid, rounded droppings like coarse ground pepper; comes from sewers and manholes'],
     prevention: [['להתקין מלכודות מים ורשתות בנקזים ולוודא שמכסי השוחות אטומים', 'Fit traps and screens on drains and make sure manhole covers seal'], ['להזרים מים בנקזים שאינם בשימוש', 'Run water in unused drains']],
     treat: ROACH_TREAT, chem: [['להתמקד בשוחות, בנקזים ובמעברי צנרת ולא בריסוס כללי של הדירה', 'Focus on manholes, drains and pipe chases, not on spraying the whole home']]
   },
