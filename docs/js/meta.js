@@ -389,6 +389,83 @@ window.META = {
     "White silk nests in pines; hairy caterpillars in procession; skin rash"
    ]
   },
+  "sand_fly": {
+   "name": [
+    "זבוב חול",
+    "Sand fly"
+   ],
+   "group": "insect",
+   "signs": [
+    "חרק בהיר ושעיר, 1 עד 3 מ\"מ, כנפיים מורמות במנוחה; פעיל בחושך",
+    "Pale hairy insect, 1 to 3 mm, wings held up at rest; active in the dark"
+   ]
+  },
+  "bird_rodent_mites": {
+   "name": [
+    "קרציוני עופות ומכרסמים",
+    "Bird and rodent mites"
+   ],
+   "group": "other",
+   "signs": [
+    "נקודות זעירות נעות, עד 1 מ\"מ, ליד קן יונים או מכרסמים; עקיצות לא מוסברות",
+    "Tiny moving dots, up to 1 mm, near a pigeon or rodent nest; unexplained bites"
+   ]
+  },
+  "pest_birds": {
+   "name": [
+    "יונים, דרורים ועורבים",
+    "Pigeons, sparrows and crows"
+   ],
+   "group": "other",
+   "signs": [
+    "לשלשת על אדנים ומזגנים; קנים על משטחים גבוהים וצרים",
+    "Droppings on sills and air conditioners; nests on high narrow ledges"
+   ]
+  },
+  "field_rodents": {
+   "name": [
+    "מריון, נברן, חולד ונוטריה",
+    "Jird, vole, mole rat and nutria"
+   ],
+   "group": "rodent",
+   "signs": [
+    "נברן: זנב קצר ופתחי מחילות צפופים; מריון: זנב שעיר עם קצה שחור; חולד: תלוליות עפר בלי פתח; נוטריה: מכרסם גדול ליד מים",
+    "Vole: short tail, dense burrow openings; jird: hairy tail with black tip; mole rat: soil mounds with no opening; nutria: large rodent near water"
+   ]
+  },
+  "african_snail": {
+   "name": [
+    "חילזון אפריקני ענק",
+    "Giant African snail"
+   ],
+   "group": "other",
+   "signs": [
+    "קונכייה חרוטית צהבהבה עם פסים חומים, עד כ-20 ס\"מ; שבלול הגינה מגיע ל-4 ס\"מ בלבד",
+    "Conical yellowish shell with brown stripes, up to about 20 cm; the garden snail reaches only 4 cm"
+   ]
+  },
+  "venomous_arthropods": {
+   "name": [
+    "עקרבים, עכבישים ונדלים",
+    "Scorpions, spiders and centipedes"
+   ],
+   "group": "other",
+   "signs": [
+    "עקרב: צבתות וזנב עם עוקץ; נדל: גוף שטוח ופרוק עם זוג רגליים בכל פרק; עכביש: 8 רגליים וקורים",
+    "Scorpion: pincers and a stinging tail; centipede: flat segmented body, one leg pair per segment; spider: 8 legs and webs"
+   ]
+  },
+  "nuisance_arthropods": {
+   "name": [
+    "סרחן חום, רבי-רגליים וטחביות",
+    "Stink bugs, millipedes and woodlice"
+   ],
+   "group": "other",
+   "signs": [
+    "סרחן: גוף רחב כמגן וריח חריף; רב-רגל: גוף גלילי שחור; טחבית: אפורה, במקומות לחים",
+    "Stink bug: shield-shaped body, strong smell; millipede: black cylindrical body; woodlouse: grey, in damp places"
+   ]
+  },
   "other_crawling": {
    "name": [
     "חרק זוחל אחר",

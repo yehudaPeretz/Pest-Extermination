@@ -1,7 +1,7 @@
 /**
  * Pest knowledge base: IPM actions per pest, in Hebrew and English. No doses here, ever:
  * a dose comes only from an approved label. Review of this file by a licensed professional is part of the release checklist.
- * forms: preferred product forms, best first. purposes: names in the registry's vocabulary.
+ * forms: preferred product forms, best first. never: forms that must not be offered for this pest. purposes: names in the registry's vocabulary.
  */
 var COMMON = {
   crawling: {
@@ -96,10 +96,10 @@ var PESTS = {
     chem: [['פיתיון עדיף על ריסוס, הריסוס עלול לפצל את הקן', 'Bait is better than spray, which may split the colony']]
   },
   little_fire_ant: {
-    name: ['נמלת האש הקטנה', 'Little fire ant'], group: 'insect', base: 'crawling', purposes: ['נמלת האש הקטנה'], forms: ['bait', 'granule', 'gel', 'spray'], days: 30,
+    name: ['נמלת האש הקטנה', 'Little fire ant'], group: 'insect', base: 'crawling', purposes: ['נמלת האש הקטנה'], forms: ['bait', 'granule', 'gel'], never: ['spray', 'aerosol', 'dust', 'fog'], days: 28,
     signs: ['נמלה כתומה זעירה, כ-1.5 מ"מ, איטית; עקיצה כואבת; קנים שטוחים בגינה לחה', 'Tiny orange ant, about 1.5 mm, slow; painful sting; shallow nests in damp gardens'],
     prevention: [['לא להעביר אדמה, עציצים או גזם מהאתר הנגוע', 'Do not move soil, pots or cuttings from the infested site'], ['להפחית השקיה ולפנות מצע לח ועלים', 'Reduce irrigation and clear damp litter']],
-    treat: [['למפות את התפוצה עם מקלות מרוחים בחמאת בוטנים', 'Map the spread with peanut-butter sticks'], ['לתאם טיפול עם השכנים, טיפול בחצר אחת אינו מספיק', 'Coordinate with neighbours, treating one yard is not enough']], chem: []
+    treat: [['לברר אלרגיה לבוטנים, ואז למפות את התפוצה עם מקלות פיתיון לא רעיל. בגן, בבית ספר או ליד אדם אלרגי להשתמש בטונה בשמן או בנקניק, לא בבוטנים', 'Ask about peanut allergy, then map the spread with non-toxic bait sticks. In a school, kindergarten or near an allergic person use tuna in oil or sausage, not peanut'], ['לתאם טיפול עם השכנים, טיפול בחצר אחת אינו מספיק', 'Coordinate with neighbours, treating one yard is not enough']], chem: []
   },
   bed_bug: {
     name: ['פשפש המיטה', 'Bed bug'], group: 'insect', base: null, purposes: ['פשפשי מיטה'], forms: ['spray', 'dust', 'aerosol'], days: 14, secondSchedule: true,
@@ -196,6 +196,48 @@ var PESTS = {
     name: ['תהלוכן האורן', 'Pine processionary'], group: 'insect', base: null, purposes: ['תהלוכן האורן'], forms: ['spray', 'granule'], days: 30, secondSchedule: true,
     signs: ['קיני משי לבנים באורנים; זחלים שעירים בתהלוכה; פריחה בעור', 'White silk nests in pines; hairy caterpillars in procession; skin rash'],
     prevention: [['להרחיק ילדים וחיות מהאורנים בתקופת הירידה', 'Keep children and pets away from pines while caterpillars descend']], treat: [['לגזום ולהשמיד קינים בציוד מגן מלא', 'Prune and destroy nests in full protective gear'], ['להתקין טבעות לכידה על הגזע', 'Fit trunk trap collars']], chem: []
+  },
+  sand_fly: {
+    name: ['זבוב חול', 'Sand fly'], group: 'insect', base: null, purposes: [], forms: [], days: 14,
+    signs: ['חרק בהיר ושעיר, 1 עד 3 מ"מ, כנפיים מורמות במנוחה; פעיל בחושך', 'Pale hairy insect, 1 to 3 mm, wings held up at rest; active in the dark'],
+    prevention: [['להתקין רשתות צפופות, רשת רגילה נגד יתושים אינה מספיקה', 'Fit fine-mesh screens, ordinary mosquito mesh is not enough'], ['לסלק מזון ומסתור של מכרסמי בר ושפני סלע ליד הבית', 'Remove food and shelter for wild rodents and rock hyraxes near the house']],
+    treat: [['להפעיל מאוורר באזור השינה ולהמליץ על ביגוד ארוך ודוחה חרקים', 'Run a fan in the sleeping area and advise long clothing and repellent']], chem: [['ההגנה האישית היא האמצעי היעיל ביותר. ערפול לא הוכיח יעילות בארץ', 'Personal protection works best. Fogging has not proved effective in Israel']]
+  },
+  bird_rodent_mites: {
+    name: ['קרציוני עופות ומכרסמים', 'Bird and rodent mites'], group: 'other', base: null, purposes: [], forms: [], days: 7,
+    signs: ['נקודות זעירות נעות, עד 1 מ"מ, ליד קן יונים או מכרסמים; עקיצות לא מוסברות', 'Tiny moving dots, up to 1 mm, near a pigeon or rodent nest; unexplained bites'],
+    prevention: [['לאטום את מקום הקינון אחרי הפינוי', 'Seal the nesting place after clearing it']],
+    treat: [['לאתר ולפנות את הקן ולחטא את סביבתו', 'Find and remove the nest and disinfect around it'], ['לשאוב קירות, ריפודים ומסגרות חלון', 'Vacuum walls, upholstery and window frames']], chem: [['אחרי סילוק המקור הנגיעות נעלמת בדרך כלל בלי תכשיר. בלי המקור הריסוס לא יעזור', 'Once the source is gone the mites usually disappear without a product. With the source in place, spraying will not help']]
+  },
+  pest_birds: {
+    name: ['יונים, דרורים ועורבים', 'Pigeons, sparrows and crows'], group: 'other', base: null, purposes: [], forms: [], days: 30,
+    signs: ['לשלשת על אדנים ומזגנים; קנים על משטחים גבוהים וצרים', 'Droppings on sills and air conditioners; nests on high narrow ledges'],
+    prevention: [['לסגור מרפסות, עליות גג ופתחים ברשת', 'Close balconies, attics and openings with netting'], ['להפסיק האכלה ולסגור פחים ומקורות מזון', 'Stop feeding and close bins and food sources']],
+    treat: [['להתקין דוקרנים או רשת במקומות הישיבה', 'Fit spikes or netting where birds perch'], ['להרטיב לשלשת בחומר חיטוי לפני איסוף, עם מסכה וכפפות', 'Wet droppings with disinfectant before removal, with a mask and gloves'], ['לברר מול רשות הטבע והגנים איזה היתר נדרש לפני לכידה או פגיעה בביצים', 'Check with the Nature and Parks Authority which permit is needed before trapping or handling eggs']], chem: [['אין תכשיר רשום נגד עופות', 'No product is registered against birds']]
+  },
+  field_rodents: {
+    name: ['מריון, נברן, חולד ונוטריה', 'Jird, vole, mole rat and nutria'], group: 'rodent', base: null, purposes: [], forms: [], days: 14,
+    signs: ['נברן: זנב קצר ופתחי מחילות צפופים; מריון: זנב שעיר עם קצה שחור; חולד: תלוליות עפר בלי פתח; נוטריה: מכרסם גדול ליד מים', 'Vole: short tail, dense burrow openings; jird: hairy tail with black tip; mole rat: soil mounds with no opening; nutria: large rodent near water'],
+    prevention: [['לפנות עשבייה, גזם ופסולת צמחית משולי היישוב', 'Clear weeds, cuttings and plant waste from the edge of the settlement']],
+    treat: [['להציב מלכודת בפתח המחילה לנברן, ומלכודת כלוב על הגדה לנוטריה', 'Set a trap at the burrow opening for voles, and a cage trap on the bank for nutria'], ['לשקול תיבות קינון לתנשמות ולבזים כאמצעי משלים', 'Consider nest boxes for barn owls and kestrels as a supporting measure']], chem: [['פגר מורעל מסכן עופות דורסים וחיות בר. אין תכשיר רשום לנוטריה', 'A poisoned carcass endangers raptors and wildlife. No product is registered for nutria']]
+  },
+  african_snail: {
+    name: ['חילזון אפריקני ענק', 'Giant African snail'], group: 'other', base: null, purposes: [], forms: [], days: 14,
+    signs: ['קונכייה חרוטית צהבהבה עם פסים חומים, עד כ-20 ס"מ; שבלול הגינה מגיע ל-4 ס"מ בלבד', 'Conical yellowish shell with brown stripes, up to about 20 cm; the garden snail reaches only 4 cm'],
+    prevention: [['לא להעביר אדמה, צמחים או חלזונות מהמקום', 'Do not move soil, plants or snails from the site']],
+    treat: [['לתעד ולדווח למשרד להגנת הסביבה ולרשות הטבע והגנים, זה מין פולש', 'Document and report to the Ministry and the Nature and Parks Authority, it is an invasive species'], ['לא לגעת בידיים חשופות, החילזון עלול לשאת טפיל שפוגע במוח', 'Do not touch with bare hands, the snail may carry a parasite that harms the brain']], chem: [['אין תכשיר רשום לפי חומר הלימוד. לבדוק במאגר', 'No registered product according to the course material. Check the registry']]
+  },
+  venomous_arthropods: {
+    name: ['עקרבים, עכבישים ונדלים', 'Scorpions, spiders and centipedes'], group: 'other', base: null, purposes: [], forms: [], days: 14,
+    signs: ['עקרב: צבתות וזנב עם עוקץ; נדל: גוף שטוח ופרוק עם זוג רגליים בכל פרק; עכביש: 8 רגליים וקורים', 'Scorpion: pincers and a stinging tail; centipede: flat segmented body, one leg pair per segment; spider: 8 legs and webs'],
+    prevention: [['להתקין סף דלת ולסתום סדקים ופתחים', 'Fit a door sweep and seal cracks and openings'], ['לפנות אבנים, גרוטאות וערמות עץ שצמודות לבית', 'Clear stones, junk and woodpiles next to the house']],
+    treat: [['להוציא פרט בודד בכלי סגור, בלי מגע ישיר', 'Remove a single animal in a closed container, without direct contact']], chem: [['אחרי עקיצת עקרב או הכשת עכביש לפנות מיד לעזרה רפואית: מד"א 101', 'After a scorpion sting or spider bite get medical help at once: emergency services, 101']]
+  },
+  nuisance_arthropods: {
+    name: ['סרחן חום, רבי-רגליים וטחביות', 'Stink bugs, millipedes and woodlice'], group: 'other', base: null, purposes: ['חרקים זוחלים אחרים'], forms: ['spray'], days: 14,
+    signs: ['סרחן: גוף רחב כמגן וריח חריף; רב-רגל: גוף גלילי שחור; טחבית: אפורה, במקומות לחים', 'Stink bug: shield-shaped body, strong smell; millipede: black cylindrical body; woodlouse: grey, in damp places'],
+    prevention: [['לסגור סדקים, חלונות וסף דלת לפני הסתיו, כשהסרחן מחפש מחסה', 'Close cracks, windows and door gaps before autumn, when stink bugs seek shelter'], ['להפחית לחות, עלים ופסולת צמחית ליד הקירות', 'Reduce damp, leaves and plant waste near walls']],
+    treat: [['לטאטא או לשאוב פרטים בודדים ולהוציא אותם', 'Sweep or vacuum single animals and take them out']], chem: [['תכשיר מתאים רק למופע המוני שגורם מטרד בפועל', 'A product is justified only for a mass appearance that causes an actual nuisance']]
   },
   other_crawling: {
     name: ['חרק זוחל אחר', 'Other crawling insect'], group: 'insect', base: 'crawling', purposes: ['חרקים זוחלים אחרים', 'פרוקי רגלים אחרים'], forms: ['spray', 'dust', 'aerosol', 'bait'], days: 14,

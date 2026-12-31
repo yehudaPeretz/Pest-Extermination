@@ -240,6 +240,29 @@ test('knowledge base uses the registry vocabulary and has both languages', () =>
   for (const [k, v] of Object.entries(forms)) assert.equal(ctx.formOf_(k).id, v, k);
 });
 
+test('little fire ant: baits only, whatever the registry offers', () => {
+  const s = boot(), o = operator(s), { ctx } = s, site = { siteType: 'yard' };
+  const P = (regNo, formulation) => ctx.parseProduct_({ registered_number: regNo, product: 'x' + regNo, active_ingredients: 'a', formulation, purpose: 'נמלת האש הקטנה', authorized: 'מדבירים', expiration_date: '01/01/2090' });
+  const reg = { products: [P('1', 'תרכיז רחיף'), P('2', 'אבקה'), P('3', 'פתיון ג\'ל'), P('4', 'גרגרים')], labels: {}, restrictions: [], knowledge: {} };
+  const c = ctx.chemicalFor_('little_fire_ant', site, {}, reg, Date.now(), { required: 'home' });
+  assert.deepEqual([...c.options.map(x => x.regNo)].sort(), ['3', '4']);
+  assert.equal(c.blocked.restricted, 2);
+  assert.equal(ctx.formOf_('תחליב שמן במים').id, 'spray');
+});
+
+test('built-in library is valid and reaches the plan and the photo prompt without a folder or key', () => {
+  const s = boot(), o = operator(s), { ctx } = s;
+  const seen = new Set();
+  for (const i of ctx.LIBRARY) {
+    assert.ok(ctx.K_KINDS.includes(i.kind) && i.he && i.en && i.src && i.pestIds.length, i.he);
+    for (const id of i.pestIds) { assert.ok(ctx.PESTS[id], id); const k = id + i.kind + i.he; assert.ok(!seen.has(k), k); seen.add(k); }
+    assert.ok(!/סמ"ק|מ"ל|גרם ל|\bcc\b|\bml\b/.test(i.he + i.en), 'dose: ' + i.he);
+  }
+  const p = s.ok('visits.plan', { id: visit(s, o.t).id }, o.t).plan;
+  assert.ok(p.chemical[0].notes.some(n => n[0].includes('(סיכום מקוצר - תיקנים)')) || p.treatment.some(a => a.src === 'סיכום מקוצר - תיקנים'));
+  assert.ok(ctx.knowledgeForPhotos_().includes('dark smears'));
+});
+
 test('knowledge folder: read, review, then used in the plan and the photo prompt', () => {
   const s = boot(), o = operator(s), v = visit(s, o.t), ph = s.ok('photos.add', { visitId: v.id, areaId: 'a1', data: '/9j/4AAQ' }, o.t);
   const iter = a => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };

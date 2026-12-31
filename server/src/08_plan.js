@@ -76,6 +76,7 @@ function chemicalFor_(pestId, site, q, reg, now, license) {
     if (FUMIGANT.test(p.ingredients) && license.required !== 'fumigation') return block('fumigant');
     var rs = restrictionsFor_(p, site.siteType, reg.restrictions);
     if (rs.some(function (r) { return r.effect === 'ban'; })) return block('restricted');
+    if ((k.never || []).indexOf(form.id) >= 0) return block('restricted');
 
     var idx = k.forms.indexOf(form.id), score = idx >= 0 ? 60 - idx * 10 : 5, why = [], warn = [];
     if (idx === 0) why.push(['הצורה המועדפת למזיק הזה', 'Preferred form for this pest']);

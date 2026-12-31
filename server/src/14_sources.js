@@ -157,15 +157,15 @@ function knowledgeSync_() {
   return knowledgeView_();
 }
 
-/** Approved statements as {pestId: {kind: [{text, src}]}}. */
+/** Approved statements as {pestId: {kind: [{text, src}]}}: the operator's files first, then the built-in library. */
 function knowledgeUse_() {
   var out = {};
-  dbFind('Knowledge').forEach(function (k) {
-    k.items.forEach(function (i) { i.pestIds.forEach(function (id) {
-      var p = out[id] = out[id] || {}, list = p[i.kind] = p[i.kind] || [];
-      if (!list.some(function (x) { return x.text[0] === i.he; })) list.push({ text: [i.he, i.en || i.he], src: k.name.split('/').pop() });
-    }); });
-  });
+  var add = function (i, src) { i.pestIds.forEach(function (id) {
+    var p = out[id] = out[id] || {}, list = p[i.kind] = p[i.kind] || [];
+    if (!list.some(function (x) { return x.text[0] === i.he; })) list.push({ text: [i.he, i.en || i.he], src: src });
+  }); };
+  dbFind('Knowledge').forEach(function (k) { k.items.forEach(function (i) { add(i, k.name.split('/').pop()); }); });
+  LIBRARY.forEach(function (i) { add(i, i.src); });
   return out;
 }
 /** Identification notes for the photo prompt, shared fairly between species when there is a lot. */

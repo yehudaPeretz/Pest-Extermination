@@ -11,7 +11,7 @@ var FORMS = [
   { id: 'bait', re: /פי?תיון|בלוק/, name: ['פיתיון', 'Bait'], device: ['תחנת האכלה נעולה ומסומנת', 'Locked, labelled bait station'] },
   { id: 'fog', re: /ערפול|עירפול|ulv/i, name: ['תכשיר לערפול', 'Fogging product'], device: ['מערפל, רק בחלל מפונה', 'Fogger, only in a vacated space'] },
   { id: 'aerosol', re: /תרסיס|אירוסול|aerosol/i, name: ['תרסיס', 'Aerosol'], device: ['מכל מוכן לשימוש עם צינורית לסדקים', 'Ready-to-use can with a crack nozzle'] },
-  { id: 'spray', re: /תרכיז|מתחלב|רחיף|רטיב|אמולסי|תמיסה|נוזל|מסיס/, name: ['תכשיר לריסוס', 'Spray product'], device: ['מרסס לחץ ידני, פיה לסדקים או מניפה', 'Hand pressure sprayer, crack or fan nozzle'] },
+  { id: 'spray', re: /תרכיז|מתחלב|תחליב|רחיף|רטיב|אמולסי|תמיסה|נוזל|מסיס/, name: ['תכשיר לריסוס', 'Spray product'], device: ['מרסס לחץ ידני, פיה לסדקים או מניפה', 'Hand pressure sprayer, crack or fan nozzle'] },
   { id: 'dust', re: /אבק/, name: ['אבקה', 'Dust'], device: ['מאבק ידני, רק לחללים סגורים', 'Hand duster, enclosed voids only'] },
   { id: 'granule', re: /גרגר|טבלי|קרטיב/, name: ['גרגרים או טבליות', 'Granules or tablets'], device: ['פיזור ידני או מפזר, עם כפפות', 'By hand or spreader, with gloves'] },
   { id: 'other', re: /[\s\S]*/, name: ['אחר', 'Other'], device: ['לפי התווית', 'As the label says'] }
