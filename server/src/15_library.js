@@ -10,7 +10,6 @@ lib_('סיכום מקוצר - תיקנים', ['american_cockroach'], [
   ['identify', 'בוגר חום אדמדם ומכונף, עם פס צהבהב בשולי הלוח שמכסה את הראש. הנימפה חומה אדמדמה אחידה', 'Winged reddish-brown adult with a yellowish margin on the shield over the head. Nymphs are uniform reddish brown'],
   ['identify', 'הגללים שחורים, מוצקים וניתנים להרמה, כמו פלפל גרוס גס. יש להבדיל אותם מגללי עכבר', 'Droppings are black, solid and can be picked up, like coarse ground pepper. Tell them apart from mouse droppings'],
   ['prevention', 'להתקין פס אטימה מתחת לדלת ומחסום אל-חוזר בצנרת הביוב', 'Fit a door-bottom seal and a non-return barrier in the sewer line'],
-  ['chemical', 'קו ההגנה הראשון הוא שוחות, נקזים והיקף המבנה. הטיפול בתוך הבית הוא קו שני', 'Manholes, drains and the building perimeter come first. Indoor treatment is the second line'],
   ['chemical', 'תיק הביצים אטום לתכשירים, ולכן יש לתכנן ביקורת אחרי בקיעה', 'The egg case is sealed against products, so plan a check after hatching']
 ]);
 lib_('סיכום מקוצר - תיקנים', ['german_cockroach'], [
