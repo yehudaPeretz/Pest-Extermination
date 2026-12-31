@@ -208,8 +208,11 @@ test('photo identification: request shape, cleaning, failures', () => {
   reply = { stop_reason: 'end_turn', model: 'm', content: [{ type: 'text', text: JSON.stringify(out) }] };
   const r = s.ok('photos.analyze', { id: ph.id }, o.t);
   assert.equal(r.ai.findings.length, 1); assert.deepEqual(r.ai.findings[0].alternatives, ['brown_rat']);
-  assert.equal(sent.body.model, 'claude-opus-5-6'); assert.equal(sent.body.messages[0].content[0].source.data, '/9j/4AAQ');
+  assert.equal(sent.body.model, 'claude-haiku-5-5'); assert.ok(!('fallbacks' in sent.body)); assert.ok(!sent.opt.headers['anthropic-beta']);
+  assert.equal(sent.body.messages[0].content[0].source.data, '/9j/4AAQ');
   assert.equal(sent.opt.headers['x-api-key'], 'k');
+  s.state.props.CLAUDE_PHOTO_MODEL = 'claude-opus-5-6'; s.ok('photos.analyze', { id: ph.id }, o.t);
+  assert.equal(sent.body.model, 'claude-opus-5-6'); assert.equal(sent.body.fallbacks, 'default');
   reply = { stop_reason: 'refusal', content: [] }; assert.equal(s.err('photos.analyze', { id: ph.id }, o.t).code, 'ai_error');
   code = 401; assert.equal(s.err('photos.analyze', { id: ph.id }, o.t).code, 'ai_key');
 });

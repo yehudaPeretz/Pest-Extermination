@@ -142,7 +142,7 @@ function areaCard(a, locked) {
   var draw = function () { put(box, V.photos.filter(function (p) { return p.areaId === a.id; }).map(function (p) {
     var n = v.findings.filter(function (f) { return f.photoId === p.id && f.status !== 'rejected'; }).length;
     return h('button', { type: 'button', class: 'ph', 'aria-label': L('פתיחת תמונה מ', 'Open photo from ') + a.name, onclick: function () { photoOpen(p, a, locked); } }, h('img', { src: 'data:image/jpeg;base64,' + p.thumb, alt: '' }),
-      h('span', {}, V.busy[p.id] ? L('מזהה...', 'Identifying...') : p.ai ? (n ? n + ' ' + L('ממצאים', 'findings') : L('ללא ממצאים', 'No findings')) : L('לא נותחה', 'Not analysed')));
+      h('span', {}, V.busy[p.id] ? L('מזהה...', 'Identifying...') : p.ai ? (n ? n + ' ' + L('ממצאים', 'findings') : L('ללא ממצאים', 'No findings')) : V.ai && !locked ? L('הקישו לזיהוי', 'Tap to identify') : L('לא נותחה', 'Not analysed')));
   })); };
   a._draw = null; Object.defineProperty(a, '_draw', { value: draw, writable: true, configurable: true, enumerable: false });
   draw();
@@ -166,7 +166,7 @@ function photosUpload(a, files, status, draw) {
     put(status, h('p', { class: 'row small' }, h('span', { class: 'spin' }), L('מעלה תמונה ', 'Uploading photo ') + i + L(' מתוך ', ' of ') + files.length));
     // the server must know the area before it analyses the photo
     visitFlush().then(function () { return shrink(f); }).then(function (s) { return api('photos.add', { visitId: cur.visit.id, areaId: a.id, data: s.data, thumb: s.thumb, takenAt: f.lastModified }); })
-      .then(function (p) { cur.photos.push(p); draw(); if (cur.ai) photoAnalyze(cur, p); }, function (e) { failed.push(f); if (!e.handled) toast(errText(e), true); }).then(next);
+      .then(function (p) { cur.photos.push(p); draw(); }, function (e) { failed.push(f); if (!e.handled) toast(errText(e), true); }).then(next);
   };
   next();
 }
@@ -185,7 +185,7 @@ function photoOpen(p, a, locked) {
     var img = h('img', { class: 'big', src: 'data:image/jpeg;base64,' + p.thumb, alt: L('תמונה מ', 'Photo from ') + a.name });
     api('photos.get', { id: p.id }).then(function (r) { img.src = 'data:image/jpeg;base64,' + r.data; }).catch(function () {});
     return [img, h('p', { class: 'small mute' }, when(p.takenAt, true)), p.ai && h('div', { class: 'col tight' }, h('p', {}, p.ai.summary), p.ai.quality !== 'good' && p.ai.qualityNote && h('p', { class: 'note warn' }, p.ai.qualityNote)),
-      !locked && h('div', { class: 'row' }, V.ai && btn(p.ai ? L('זיהוי חוזר', 'Identify again') : L('זיהוי', 'Identify'), function () { return photoAnalyze(V, p).then(function () { close(); redraw(); }); }, 'go'),
+      !locked && h('div', { class: 'row' }, V.ai && !V.busy[p.id] && btn(p.ai ? L('זיהוי חוזר', 'Identify again') : L('זיהוי', 'Identify'), function () { return photoAnalyze(V, p).then(function () { close(); redraw(); }); }, 'go'),
         btn(L('הוספת ממצא', 'Add a finding'), function () { close(); findingEdit(null, a.id, p.id); }),
         btn(L('מחיקה', 'Delete'), function () { return api('photos.delete', { id: p.id }).then(function () { V.photos = V.photos.filter(function (x) { return x !== p; }); V.visit.findings = V.visit.findings.filter(function (f) { return f.photoId !== p.id; }); dirty(); close(); redraw(); }); }, 'bad'))];
   });
