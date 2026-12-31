@@ -151,7 +151,8 @@ function labelClean_(d) {
       return {
         purposes: (Array.isArray(u.purposes) ? u.purposes : []).filter(function (x) { return PURPOSES.indexOf(x) >= 0; }),
         pest: str_(u.pest, 150), site: str_(u.site, 200), method: str_(u.method, 200), dose: str_(u.dose, 400),
-        mixAmount: num_(u.mixAmount), mixUnit: str_(u.mixUnit, 20), perLiters: num_(u.perLiters), m2PerLiter: num_(u.m2PerLiter), notes: str_(u.notes, 400)
+        mixAmount: num_(u.mixAmount), mixUnit: str_(u.mixUnit, 20), perLiters: num_(u.perLiters), m2PerLiter: num_(u.m2PerLiter),
+        amount: num_(u.amount), amountUnit: str_(u.amountUnit, 20), amountPerM2: num_(u.amountPerM2), followUpDays: num_(u.followUpDays), notes: str_(u.notes, 400)
       };
     }).filter(function (u) { return u.dose; }),
     allowedSites: str_(d.allowedSites, 500), reentry: str_(d.reentry, 300),

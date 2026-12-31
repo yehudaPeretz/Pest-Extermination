@@ -7,9 +7,10 @@ var SENSITIVE_KEYS = ['children', 'pregnant', 'respiratory', 'pets', 'fish', 'fo
 function planBuild_(visit, user, reg) {
   var site = visit.property || {}, q = visit.questionnaire || {}, now = Date.now();
   var confirmed = (visit.findings || []).filter(function (f) { return f.status === 'confirmed'; });
+  var approved = visit.analysis && visit.analysis.approved;
   var byPest = {};
   confirmed.forEach(function (f) {
-    if (!PESTS[f.pestId]) return;
+    if (!PESTS[f.pestId] || (approved && approved.indexOf(f.pestId) < 0)) return;
     var b = byPest[f.pestId] = byPest[f.pestId] || { pestId: f.pestId, areas: [], count: 0, active: false };
     b.count++;
     if (f.areaId && b.areas.indexOf(f.areaId) < 0) b.areas.push(f.areaId);
@@ -48,23 +49,65 @@ function planBuild_(visit, user, reg) {
     (mine.treatment || []).slice(0, K_PER_PEST).forEach(function (x) { push(treatment, 't', id, x.text, x.src); });
   });
 
-  var chemical = ids.map(function (id) { return chemicalFor_(id, site, q, reg, now, license); });
+  ids.forEach(function (id) { byPest[id].size = areaFor_(visit, byPest[id].areas); });
+  var chemical = ids.map(function (id) { return chemicalFor_(id, site, q, reg, now, license, byPest[id].size); });
   var advice = level === 1
     ? ['הנגיעות נמוכה: להתחיל במניעה ובאמצעים ללא תכשיר, ולהשתמש בתכשיר רק אם הביקורת הבאה תראה פעילות', 'Low infestation: start with prevention and non-chemical means, and use a product only if the next check shows activity']
     : level === 2 ? ['להשתמש בתכשיר רק אחרי שלבי המניעה והטיפול, ובמיקום ממוקד', 'Use a product only after the prevention and treatment steps, and in targeted spots']
       : ['הנגיעות גבוהה: לשלב תכשיר ממוקד כבר בביקור הזה, יחד עם המניעה והטיפול', 'High infestation: combine a targeted product on this visit with prevention and treatment'];
 
-  var followDays = Math.min.apply(null, ids.map(function (id) { return PESTS[id].days; }));
+  var followDays = Math.max.apply(null, ids.map(function (id) { return PESTS[id].days; }));
   return {
     at: now, version: CONFIG.VERSION, registryAt: reg.info.at, registryFull: reg.info.full, registryStale: reg.info.stale,
-    pests: ids.map(function (id) { return { pestId: id, name: PESTS[id].name, areas: byPest[id].areas, count: byPest[id].count, active: byPest[id].active }; }),
+    pests: ids.map(function (id) { return { pestId: id, name: PESTS[id].name, areas: byPest[id].areas, count: byPest[id].count, active: byPest[id].active, size: byPest[id].size }; }),
     license: license, prevention: prevention, treatment: treatment, advice: advice, chemical: chemical,
-    safety: safetyFor_(q, site, chemical).concat(libraryNotes_(reg, ids, 'safety')), followUp: { days: followDays, text: ['ביקורת חוזרת בעוד ' + followDays + ' ימים: לספור לכידות, לבדוק סימנים חדשים ולהשוות לתמונות', 'Follow-up in ' + followDays + ' days: count catches, look for fresh signs and compare photos'] }
+    safety: safetyFor_(q, site, chemical).concat(libraryNotes_(reg, ids, 'safety')), followUp: { days: followDays, text: ['ביקורת חוזרת בעוד ' + followDays + ' ימי עסקים, או לפי התכשיר שייבחר אם התווית שלו דורשת יותר: לספור לכידות, לבדוק סימנים חדשים ולהשוות לתמונות', 'Follow-up in ' + followDays + ' business days, or later if the label of a chosen product says so: count catches, look for fresh signs and compare photos'] }
   };
 }
 
-function chemicalFor_(pestId, site, q, reg, now, license) {
-  var k = PESTS[pestId], options = [], blocked = {};
+/** Square metres to treat for one pest: the rooms where it was found, else the figure given for the whole job. */
+function areaFor_(visit, areaIds) {
+  var pr = visit.property || {}, list = (visit.areas || []).filter(function (a) { return areaIds.indexOf(a.id) >= 0; });
+  if (list.length && list.every(function (a) { return a.sqm; })) return { m2: list.reduce(function (n, a) { return n + a.sqm; }, 0), from: 'areas' };
+  if (pr.infestedSqm) return { m2: pr.infestedSqm, from: 'infested' };
+  if (pr.inspectedSqm) return { m2: pr.inspectedSqm, from: 'inspected' };
+  return { m2: null, from: 'none' };
+}
+/** Amounts for this area, only from plain numbers on an approved label. */
+function doseCalc_(use, m2) {
+  if (!m2) return null;
+  var r = function (n) { return Math.round(n * 100) / 100; };
+  if (use.amount && use.amountPerM2) return { m2: m2, product: r(m2 * use.amount / use.amountPerM2), unit: use.amountUnit, litres: null };
+  if (use.mixAmount && use.perLiters && use.m2PerLiter) return { m2: m2, litres: r(m2 / use.m2PerLiter), product: r(m2 / use.m2PerLiter * use.mixAmount / use.perLiters), unit: use.mixUnit };
+  return null;
+}
+var RODENT_POISON = /difacoum|bromadiolone|difethialone|difenacoum|flocoumafen|coumatetralyl|warfarin|chlorophacinone/i;
+var CHOLINE = /(vinphos|dichlorvos|malathion|thion\b|naled|temephos|pirimiphos|azamethiphos|bendiocarb|propoxur|methomyl|carbaryl)/i;
+/** Rule-based estimate of exposure risk. It is not the label's hazard class. */
+function riskFor_(p, form, q, m2) {
+  var s = q.sensitive || [], has = function (k) { return s.indexOf(k) >= 0; }, why = [];
+  var n = { gel: 0, bait: 0, granule: 1, other: 1, spray: 2, aerosol: 2, dust: 2, fog: 3 }[form];
+  why.push(n === 0 ? ['נשאר בנקודה או בתחנה, חשיפה נמוכה', 'Stays in a spot or station, low exposure'] : n === 1 ? ['פיזור מוגבל, מגע אפשרי', 'Limited spread, contact is possible'] : ['מתפזר על משטחים או באוויר', 'Spreads on surfaces or in the air']);
+  if (RODENT_POISON.test(p.ingredients)) { n += 2; why.push(['נוגד קרישה: סכנת הרעלה לילדים, לחיות מחמד ולעופות דורסים', 'Anticoagulant: poisoning hazard for children, pets and birds of prey']); }
+  if (CHOLINE.test(p.ingredients)) { n += 2; why.push(['חומר שפוגע במערכת העצבים, רעילות גבוהה יותר', 'Acts on the nervous system, higher toxicity']); }
+  if (/thrin\b|pyreth/i.test(p.ingredients) && (has('fish') || has('pets'))) { n += 1; why.push(['פירתרואיד: רעיל לדגים ולחתולים', 'Pyrethroid: toxic to fish and cats']); }
+  if (n >= 2 && s.length) { n += 1; why.push(['יש במקום אוכלוסייה רגישה', 'Sensitive occupants on site']); }
+  if (m2 > 150 && ['spray', 'aerosol', 'fog'].indexOf(form) >= 0) { n += 1; why.push(['שטח גדול, חשיפה רחבה יותר', 'Large area, wider exposure']); }
+  return { level: n <= 1 ? 'low' : n <= 3 ? 'medium' : 'high', why: why };
+}
+/** Rule-based estimate of the chance to succeed for this pest, place and history. */
+function successFor_(idx, form, q, m2, sameAsBefore) {
+  var n = idx === 0 ? 4 : idx === 1 ? 3 : idx === 2 ? 3 : 2, why = [];
+  why.push(idx === 0 ? ['הצורה המועדפת למזיק הזה', 'Preferred form for this pest'] : idx > 0 ? ['צורה מתאימה, לא הראשונה בעדיפות', 'Suitable form, not the first choice'] : ['צורה שאינה מועדפת למזיק הזה', 'Not a preferred form for this pest']);
+  if (sameAsBefore) { n -= 2; why.push(['אותו חומר כמו בטיפול הקודם', 'Same active as the previous treatment']); }
+  if (m2 > 50 && form === 'aerosol') { n -= 1; why.push(['תרסיס לא מתאים לשטח של ' + m2 + ' מ"ר', 'An aerosol does not suit ' + m2 + ' m²']); }
+  if (q.neighbours === 'yes') { n -= 1; why.push(['נגיעות אצל השכנים, סיכוי לחדירה חוזרת', 'Neighbours are infested, reinvasion is likely']); }
+  if (q.sanitation === 'poor') { n -= 1; why.push(['מצב הניקיון מקשה על ההצלחה', 'Poor sanitation lowers the chance']); }
+  return { level: n >= 4 ? 'high' : n >= 2 ? 'medium' : 'low', why: why };
+}
+function chemicalFor_(pestId, site, q, reg, now, license, size) {
+  var m2 = (size || {}).m2 || null;
+  var k = PESTS[pestId], options = [], blocked = {}, level = { low: 1, medium: 2, high: 3 }[q.severity] || 2;
   var sensitive = SENSITIVE_KEYS.some(function (s) { return (q.sensitive || []).indexOf(s) >= 0; });
   var prev = str_(q.previousProduct, 120).toLowerCase();
   var block = function (why) { blocked[why] = (blocked[why] || 0) + 1; };
@@ -92,19 +135,25 @@ function chemicalFor_(pestId, site, q, reg, now, license) {
       if (form.id === 'spray') score -= 10;
       if (form.id === 'aerosol' || form.id === 'fog') score -= 15;
     }
-    if (prev && sameActive_(prev, p)) { score -= 25; warn.push(['אותו חומר פעיל או תכשיר כמו בטיפול הקודם, חשש לעמידות', 'Same active or product as the previous treatment, resistance risk']); }
+    var again = !!prev && sameActive_(prev, p);
+    if (again) { score -= 25; warn.push(['אותו חומר פעיל או תכשיר כמו בטיפול הקודם, חשש לעמידות', 'Same active or product as the previous treatment, resistance risk']); }
     var isNew = !!p.firstSeen && p.firstSeen > now - days_(CONFIG.NEW_PRODUCT_DAYS);
     if (isNew) { score += 5; why.push(['תכשיר חדש במאגר', 'New in the registry']); }
     if (exp < now + days_(60)) { score -= 5; warn.push(['הרישום פג ב-' + p.expires, 'Registration expires on ' + p.expires]); }
     rs.forEach(function (r) { warn.push(r.title); });
     options.push({
       regNo: p.regNo, name: p.name, ingredients: p.ingredients, formulation: p.formulation, form: form.id, formName: form.name, device: form.device,
-      expires: p.expires, labelUrl: p.labelUrl, uses: uses, reentry: uses.length ? label.data.reentry : '', labelWarnings: uses.length ? label.data.warnings : [],
+      expires: p.expires, labelUrl: p.labelUrl, uses: uses.map(function (u) { var c = {}; Object.keys(u).forEach(function (x) { c[x] = u[x]; }); c.calc = doseCalc_(u, m2); return c; }),
+      risk: riskFor_(p, form.id, q, m2), success: successFor_(idx, form.id, q, m2, again), followUpDays: uses.reduce(function (n, u) { return Math.max(n, u.followUpDays || 0); }, 0) || null, reentry: uses.length ? label.data.reentry : '', labelWarnings: uses.length ? label.data.warnings : [],
       allowedSites: uses.length ? label.data.allowedSites : '', isNew: isNew, score: score, why: why, warn: warn
     });
   });
   options.sort(function (a, b) { return b.score - a.score || a.name.localeCompare(b.name, 'he'); });
-  return { pestId: pestId, notes: k.chem.concat(libraryNotes_(reg, [pestId], 'chemical')), options: options.slice(0, 6), total: options.length, blocked: blocked };
+  var without = {
+    risk: { level: 'low', why: [['אין חשיפה לתכשיר', 'No exposure to a product']] },
+    success: level === 1 ? { level: 'high', why: [['נגיעות נמוכה, לרוב מספיקה', 'Low infestation, usually enough']] } : level === 2 ? { level: 'medium', why: [['נגיעות בינונית, תלוי בביצוע מלא של המניעה', 'Medium infestation, depends on full prevention']] } : { level: 'low', why: [['נגיעות גבוהה, בדרך כלל לא מספיק לבד', 'High infestation, usually not enough alone']] }
+  };
+  return { pestId: pestId, size: size || null, without: without, notes: k.chem.concat(libraryNotes_(reg, [pestId], 'chemical')), options: options.slice(0, 6), total: options.length, blocked: blocked };
 }
 function sameActive_(prev, p) {
   if (p.name && prev.indexOf(p.name.toLowerCase()) >= 0) return true;

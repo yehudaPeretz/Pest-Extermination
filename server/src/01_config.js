@@ -8,12 +8,17 @@
  *   APP_URL                 optional; link to the site, used in emails
  *   SUBSCRIPTION_ENFORCED   'true' blocks users without a valid subscription (later phase)
  *   CLAUDE_PHOTO_MODEL      optional; model for photo identification, default PHOTO_MODEL below
+ *   GEMINI_API_KEY          optional; free key from Google AI Studio for the findings analysis
+ *   GEMINI_MODEL, GEMINI_SEARCH_MODEL   optional; defaults below
  *   CLAUDE_MODEL            optional; model for labels, course files and Ministry updates, default MODEL below
  */
 var CONFIG = {
-  VERSION: '1.0.0',
+  VERSION: '1.1.0',
   PHOTO_MODEL: 'claude-haiku-5-5',
   MODEL: 'claude-opus-5-6',
+  GEMINI_MODEL: 'gemini-3.8-flash',
+  GEMINI_SEARCH_MODEL: 'gemini-2.5-flash-lite', // of the free models, the one whose Google Search grounding is free too (checked 2026-12-31)
+  VAT: 18,
   REGISTRY_RESOURCE: '2d741cd4-9c54-492c-8607-933deddb3094',
   LICENSED_RESOURCE: '4941fd97-9f9f-4e45-b117-9f71735e9845',
   CKAN: 'https://data.gov.il/api/3/action/datastore_search',
@@ -50,6 +55,13 @@ var SITES = {
   institution: ['מוסד ציבורי, חינוך או בריאות', 'Public, school or health institution'],
   open_area: ['שטח פתוח', 'Open area'],
   military_base: ['מחנה צה"ל', 'IDF base']
+};
+
+/** What each user may do. Only an administrator sees the admin screen. */
+var ROLES = {
+  admin: ['Admin, גישה מלאה', 'Admin, full access'],
+  operator: ['מדביר ברישיון', 'Licensed controller'],
+  surveyor: ['סוקר', 'Surveyor']
 };
 
 /** Subscription structure only. A payment provider plugs into subscriptionActivate_(). */

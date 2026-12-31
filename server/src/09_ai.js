@@ -14,7 +14,7 @@ function aiNeed_(engine) {
 }
 function aiEngines_() { var o = {}; Object.keys(AI_ENGINES).forEach(function (k) { o[k] = aiSwitch_(k); }); return o; }
 function aiEngineSet_(p) {
-  var name = own_(AI_ENGINES, String(p.engine || ''));
+  var name = own_(AI_ENGINES, String(p.engine || '')) || own_(GEMINI_SWITCHES, String(p.engine || ''));
   if (!name || typeof p.on !== 'boolean') fail_('bad', 'נתונים לא תקינים', 'Invalid data');
   setProp_(name, p.on ? 'on' : 'off');
   return adminStatus_();
@@ -157,12 +157,20 @@ function labelSchema_() {
   var n = { type: ['number', 'null'] };
   return obj_({
     readable: { type: 'boolean' },
-    uses: arr_(obj_({ purposes: arr_(enum_(PURPOSES)), pest: S_, site: S_, method: S_, dose: S_, mixAmount: n, mixUnit: S_, perLiters: n, m2PerLiter: n, notes: S_ })),
+    uses: arr_(obj_({ purposes: arr_(enum_(PURPOSES)), pest: S_, site: S_, method: S_, dose: S_, mixAmount: n, mixUnit: S_, perLiters: n, m2PerLiter: n, amount: n, amountUnit: S_, amountPerM2: n, followUpDays: n, notes: S_ })),
     allowedSites: S_, reentry: S_, warnings: arr_(S_), firstAid: S_
   });
 }
+var LABEL_PROMPT = 'You transcribe Israeli pesticide labels into structured data. A licensed professional checks your transcription before anyone uses it.\n' +
+  'Copy doses, dilutions and intervals exactly as printed, in Hebrew. Never calculate, convert or fill in a value from general knowledge. If a value is missing or not legible, leave the text empty or the number null and say so in notes. Set readable to false when the label cannot be read reliably.\n' +
+  'One entry in uses for each combination of pest, site and method that has its own dose. purposes: the matching pest names from the allowed list.\n' +
+  'dose: the full printed instruction. Fill mixAmount, mixUnit (מ"ל or גרם), perLiters and m2PerLiter only when the label states them as plain numbers: mixAmount of product in perLiters litres of water, and the square metres that one litre of the mixture covers. For a product applied without water, fill amount, amountUnit and amountPerM2: that amount for that many square metres.\n' +
+  'followUpDays: the number of days after which the label tells the user to inspect again, renew bait or repeat the treatment. When it gives a range, the later number. Null when the label gives none.\n' +
+  'allowedSites: where the label permits or forbids use, and any licence condition. reentry: re-entry and ventilation instructions.';
+/** Label files are public, so the free Google engine may read them when the paid one is off. */
 function labelStart_(regNo) {
-  aiNeed_('reading');
+  var free = !aiOn_('reading') && geminiOn_('labels');
+  if (!free) aiNeed_('reading');
   var p = dbGet('Products', 'p_' + regNo);
   if (!p || !p.labelUrl) fail_('no_label', 'לתכשיר הזה אין תווית במאגר', 'This product has no label in the registry');
   var res;
@@ -171,19 +179,29 @@ function labelStart_(regNo) {
   var bytes = res.getBlob().getBytes();
   if (bytes.length > 20000000 || String.fromCharCode.apply(null, bytes.slice(0, 4)) !== '%PDF') fail_('label_fetch', 'הקובץ שהתקבל אינו תווית PDF. אפשר להזין ידנית', 'The file received is not a PDF label. Enter it manually');
   var h = res.getHeaders(), tag = str_(h.ETag || h.Etag || h['Last-Modified'], 100);
+  if (free) {
+    if (bytes.length > 14000000) fail_('label_fetch', 'קובץ התווית גדול מדי לקריאה בחינם. אפשר להזין ידנית', 'The label file is too large for the free engine. Enter it manually');
+    var g = gemini_(geminiModel_(), {
+      systemInstruction: { parts: [{ text: LABEL_PROMPT }] },
+      contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'application/pdf', data: Utilities.base64Encode(bytes) } }, { text: 'Product: ' + p.name + ', registration ' + p.regNo + ', ingredients: ' + p.ingredients }] }],
+      generationConfig: geminiJson_(labelSchema_())
+    });
+    labelReading_(regNo, p, tag);
+    labelRead_(regNo, geminiParse_(g));
+    return dbGet('Labels', 'l_' + regNo);
+  }
   batchSubmit_('reading', 'label', regNo, {
     model: prop_('CLAUDE_MODEL', CONFIG.MODEL), max_tokens: 16000,
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: labelSchema_() } },
-    system: 'You transcribe Israeli pesticide labels into structured data. A licensed professional checks your transcription before anyone uses it.\n' +
-      'Copy doses, dilutions and intervals exactly as printed, in Hebrew. Never calculate, convert or fill in a value from general knowledge. If a value is missing or not legible, leave the text empty or the number null and say so in notes. Set readable to false when the label cannot be read reliably.\n' +
-      'One entry in uses for each combination of pest, site and method that has its own dose. purposes: the matching pest names from the allowed list.\n' +
-      'dose: the full printed instruction. Fill mixAmount, mixUnit (מ"ל or גרם), perLiters and m2PerLiter only when the label states them as plain numbers: mixAmount of product in perLiters litres of water, and the square metres that one litre of the mixture covers.\n' +
-      'allowedSites: where the label permits or forbids use, and any licence condition. reentry: re-entry and ventilation instructions.',
+    system: LABEL_PROMPT,
     messages: [{ role: 'user', content: [
       { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: Utilities.base64Encode(bytes) } },
       { type: 'text', text: 'Product: ' + p.name + ', registration ' + p.regNo + ', ingredients: ' + p.ingredients }
     ] }]
   });
+  return labelReading_(regNo, p, tag);
+}
+function labelReading_(regNo, p, tag) {
   return withLock_(function () {
     var l = dbGet('Labels', 'l_' + regNo) || { id: 'l_' + regNo, regNo: regNo, data: labelClean_({}) };
     l.status = 'reading'; l.url = p.labelUrl; l.tag = tag;

@@ -57,6 +57,13 @@ function visit(s, t, over = {}) {
   return s.ok('visits.save', { visit: v }, t);
 }
 
+/** The findings step, the analysis, its approval and then the plan. */
+function plan(s, t, { id }) {
+  const v = s.ok('visits.analyze', { id }, t);
+  s.ok('visits.approve', { id, pests: [...new Set(v.findings.filter(f => f.status === 'confirmed').map(f => f.pestId))] }, t);
+  return s.ok('visits.plan', { id }, t);
+}
+
 test('sign-in: wrong codes are limited, codes work once', () => {
   const s = boot(), email = 'a@example.com';
   s.ok('auth.request', { email });
@@ -113,17 +120,17 @@ test('operators cannot reach each other\'s records', () => {
 
 test('plan: only permitted products, in IPM order, doses only from approved labels', () => {
   const s = boot(), o = operator(s), v = visit(s, o.t);
-  let plan = s.ok('visits.plan', { id: v.id }, o.t).plan, ch = plan.chemical[0];
+  let pl = plan(s, o.t, { id: v.id }, o.t).plan, ch = pl.chemical[0];
   assert.deepEqual(ch.options.map(x => x.regNo), ['100', '101']);
   assert.deepEqual(ch.blocked, { restricted: 2, expired: 1, audience: 1, fumigant: 1 });
   assert.equal(ch.options[0].uses.length, 0);
-  assert.ok(plan.prevention.length && plan.treatment.length);
-  assert.equal(plan.license.covers, true);
+  assert.ok(pl.prevention.length && pl.treatment.length);
+  assert.equal(pl.license.covers, true);
   const data = { uses: [{ purposes: ['תיקנים'], dose: '50 מ"ל ל-5 ליטר', mixAmount: 50, mixUnit: 'מ"ל', perLiters: 5, m2PerLiter: 20 }] };
   s.ok('admin.labelSave', { regNo: '101', data }, o.admin);
-  assert.equal(s.ok('visits.plan', { id: v.id }, o.t).plan.chemical[0].options.find(x => x.regNo === '101').uses.length, 0);
+  assert.equal(plan(s, o.t, { id: v.id }, o.t).plan.chemical[0].options.find(x => x.regNo === '101').uses.length, 0);
   s.ok('admin.labelSave', { regNo: '101', data, approve: true }, o.admin);
-  assert.equal(s.ok('visits.plan', { id: v.id }, o.t).plan.chemical[0].options.find(x => x.regNo === '101').uses[0].mixAmount, 50);
+  assert.equal(plan(s, o.t, { id: v.id }, o.t).plan.chemical[0].options.find(x => x.regNo === '101').uses[0].mixAmount, 50);
   assert.equal(s.err('visits.save', { visit: v }, o.t).code, 'conflict');
 });
 
@@ -134,7 +141,7 @@ test('registry changes: new product, new label holds the dose, removal, audience
   next[1].label = '<a href="https://documents.sviva.gov.il/PesticideLabel_5000.pdf">';
   next[0].authorized = 'הקהל הרחב';
   assert.equal(s.ok('admin.registryImport', { records: next }, o.admin).changes, 4);
-  const v = visit(s, o.t), opts = s.ok('visits.plan', { id: v.id }, o.t).plan.chemical[0].options;
+  const v = visit(s, o.t), opts = plan(s, o.t, { id: v.id }, o.t).plan.chemical[0].options;
   assert.deepEqual(opts.map(x => x.regNo), ['900', '101']);
   assert.equal(opts[0].isNew, true); assert.equal(opts[1].uses.length, 0);
   assert.equal(s.err('admin.registryImport', { records: next.slice(0, 10) }, o.admin).code, 'partial');
@@ -145,8 +152,8 @@ test('registry changes: new product, new label holds the dose, removal, audience
 test('a site restriction added by the administrator changes the plan', () => {
   const s = boot(), o = operator(s);
   s.ok('admin.restrictionSave', { restriction: { title: 'לא בדירות', regNo: '100', effect: 'ban', sites: ['apartment'] } }, o.admin);
-  assert.deepEqual(s.ok('visits.plan', { id: visit(s, o.t).id }, o.t).plan.chemical[0].options.map(x => x.regNo), ['101']);
-  assert.deepEqual(s.ok('visits.plan', { id: visit(s, o.t, { property: { siteType: 'house' } }).id }, o.t).plan.chemical[0].options.map(x => x.regNo), ['100', '101']);
+  assert.deepEqual(plan(s, o.t, { id: visit(s, o.t).id }, o.t).plan.chemical[0].options.map(x => x.regNo), ['101']);
+  assert.deepEqual(plan(s, o.t, { id: visit(s, o.t, { property: { siteType: 'house' } }).id }, o.t).plan.chemical[0].options.map(x => x.regNo), ['100', '101']);
 });
 
 test('licence rules', () => {
@@ -169,7 +176,7 @@ test('licence rules', () => {
 test('execution log: refuses gaps, numbers in order, locks the visit', () => {
   const s = boot(), o = operator(s), png = 'data:image/png;base64,iVBOR' + 'A'.repeat(203);
   const fill = (no) => {
-    let v = s.ok('visits.plan', { id: visit(s, o.t).id }, o.t);
+    let v = plan(s, o.t, { id: visit(s, o.t).id }, o.t);
     const e = s.err('logs.issue', { id: v.id, signatures: {} }, o.t);
     assert.equal(e.code, 'incomplete'); assert.ok(e.data.missing.length > 6);
     for (const a of [...v.plan.prevention, ...v.plan.treatment]) v.progress[a.id] = { s: 'done', note: '' };
@@ -192,7 +199,7 @@ test('execution log: refuses gaps, numbers in order, locks the visit', () => {
 });
 
 test('a job outside the licence needs a stated authority', () => {
-  const s = boot(), o = operator(s), v = s.ok('visits.plan', { id: visit(s, o.t, { findings: [finding({ pestId: 'bed_bug' })] }).id }, o.t);
+  const s = boot(), o = operator(s), v = plan(s, o.t, { id: visit(s, o.t, { findings: [finding({ pestId: 'bed_bug' })] }).id }, o.t);
   assert.equal(v.plan.license.covers, false);
   const m = s.err('logs.issue', { id: v.id, signatures: {} }, o.t).data.missing.map(x => x.text[1]).join();
   assert.match(m, /authority/);
@@ -281,7 +288,7 @@ test('built-in library is valid and reaches the plan and the photo prompt withou
     for (const id of i.pestIds) { assert.ok(ctx.PESTS[id], id); const k = id + i.kind + i.he; assert.ok(!seen.has(k), k); seen.add(k); }
     assert.ok(!/סמ"ק|מ"ל|גרם ל|\bcc\b|\bml\b/.test(i.he + i.en), 'dose: ' + i.he);
   }
-  const p = s.ok('visits.plan', { id: visit(s, o.t).id }, o.t).plan;
+  const p = plan(s, o.t, { id: visit(s, o.t).id }, o.t).plan;
   assert.ok(p.chemical[0].notes.some(n => n[0].includes('(סיכום מקוצר - תיקנים)')) || p.treatment.some(a => a.src === 'סיכום מקוצר - תיקנים'));
   assert.ok(ctx.knowledgeForPhotos_().includes('dark smears'));
 });
@@ -316,12 +323,12 @@ test('knowledge folder: read, review, then used in the plan and the photo prompt
   assert.ok(sent.some(b => b.requests[0].params.messages[0].content[0].source.data?.includes('עכבר & חולדה')));
   assert.deepEqual(st(s.ok('admin.knowledge', {}, o.admin)), { A: 'review', B: 'review', V: 'unsupported' });
 
-  const plan = () => s.ok('visits.plan', { id: v.id }, o.t).plan;
-  assert.ok(!JSON.stringify(plan()).includes('לאטום ארונות')); // nothing before approval
+  const getPlan = () => plan(s, o.t, { id: v.id }, o.t).plan;
+  assert.ok(!JSON.stringify(getPlan()).includes('לאטום ארונות')); // nothing before approval
   const k = s.ok('admin.knowledgeGet', { id: 'k_A' }, o.admin);
   assert.equal(k.items.length, 4);
   s.ok('admin.knowledgeApprove', { id: 'k_A', items: k.items }, o.admin);
-  const p = plan();
+  const p = getPlan();
   assert.equal(p.prevention.find(a => a.text[0] === 'לאטום ארונות').src, 'תיקנים.pdf');
   assert.ok(p.chemical[0].notes.some(n => n[0] === 'לא ליד חום (תיקנים.pdf)'));
   assert.ok(p.safety.some(n => n[0].startsWith('לכסות מזון')));
@@ -331,10 +338,10 @@ test('knowledge folder: read, review, then used in the plan and the photo prompt
 
   modified = 2000; // a changed file is read again, and the approved text stays meanwhile
   assert.equal(st(s.ok('admin.knowledgeSync', {}, o.admin)).A, 'reading');
-  assert.ok(JSON.stringify(plan()).includes('לאטום ארונות'));
+  assert.ok(JSON.stringify(getPlan()).includes('לאטום ארונות'));
   files = [];
   s.ok('admin.knowledgeSync', {}, o.admin);
-  assert.ok(!JSON.stringify(plan()).includes('לאטום ארונות'));
+  assert.ok(!JSON.stringify(getPlan()).includes('לאטום ארונות'));
 });
 
 test('label pictures: known files only, saved privately, flagged when the registry label changes', () => {
@@ -356,4 +363,145 @@ test('label pictures: known files only, saved privately, flagged when the regist
   s.ctx.withLock_(() => { const x = s.ctx.dbGet('Products', 'p_101'); x.labelUrl = 'https://documents.sviva.gov.il/new.pdf'; s.ctx.dbPut('Products', x); });
   assert.equal(s.ok('labels.thumbs', {}, o.t)[0].changed, true);
   for (const u of Object.values(s.ctx.MAKER_LABELS)) assert.match(u, /^https:\/\/(rpc\.co\.il|tapazol\.co\.il|www\.rimi\.co\.il)\/.+\.pdf$/);
+});
+
+test('roles: a surveyor diagnoses only, an administrator sees all, everyone else only their own', () => {
+  const s = boot(), o = operator(s), sv = s.login('surveyor@example.com');
+  s.ok('profile.save', { profile: { name: 'סוקר', phone: '050-7654321', address: 'רחוב 2', role: 'surveyor' } }, sv.token);
+  s.ok('admin.userSet', { id: sv.user.id, status: 'active' }, o.admin);
+  const v = visit(s, sv.token), t = sv.token;
+  const a = s.ok('visits.analyze', { id: v.id }, t);
+  for (const [act, p] of [['visits.approve', { id: v.id, pests: ['german_cockroach'] }], ['visits.plan', { id: v.id }], ['logs.issue', { id: v.id }], ['logs.html', { id: 'x' }], ['billing.list', {}], ['billing.charge', {}]]) assert.equal(s.err(act, p, t).code, 'role', act);
+  assert.equal(s.err('admin.users', {}, t).code, 'unknown');
+  const saved = s.ok('visits.save', { visit: { ...a, step: 7, products: [{ regNo: '100' }], execution: { summary: 'x' } } }, t);
+  assert.equal(saved.step, 5); assert.equal(saved.products.length, 0); assert.ok(!saved.execution.summary);
+  assert.equal(s.err('visits.assign', { id: v.id, userId: sv.user.id }, t).code, 'bad');
+  s.ok('photos.add', { visitId: v.id, areaId: 'a1', data: '/9j/4AAQ' }, t);
+  s.ok('visits.assign', { id: v.id, userId: o.id }, t);
+  assert.equal(s.err('visits.get', { id: v.id }, t).code, 'not_found');
+  assert.equal(s.ok('home', {}, t).handed.length, 1);
+  const got = s.ok('visits.get', { id: v.id }, o.t);
+  assert.equal(got.photos.length, 1); assert.equal(got.visit.surveyor, 'סוקר');
+  assert.ok(plan(s, o.t, { id: v.id }).plan);
+  assert.equal(s.err('visits.assign', { id: v.id, userId: o.id }, o.t).code, 'role');
+  const all = s.ok('home', {}, o.admin);
+  assert.equal(all.clients.length, 2); // the same client, once per person
+  assert.equal(new Set(all.clients.map(c => c.group || c.id)).size, 1);
+  assert.equal(all.people[o.id].name, 'דנה כהן');
+  s.ok('clients.save', { client: { ...all.clients[0], notes: 'x' } }, o.admin); // editing keeps the owner
+  assert.equal(s.ok('home', {}, o.admin).clients.find(c => c.id === all.clients[0].id).owner, all.clients[0].owner);
+});
+
+test('the administrator\'s own licence is saved and roles can be changed, except their own', () => {
+  const s = boot(), o = operator(s), me = s.ok('me', {}, o.admin);
+  s.ok('profile.save', { profile: { ...PROFILE, name: 'מנהל', licenseNo: '5555' } }, o.admin);
+  let list = s.ok('admin.users', {}, o.admin);
+  assert.equal(list.find(x => x.id === me.id).profile.licenseNo, '5555');
+  assert.equal(s.err('admin.userSave', { id: me.id, role: 'operator', profile: PROFILE }, o.admin).code, 'bad');
+  s.ok('admin.userSave', { id: o.id, role: 'admin', profile: PROFILE }, o.admin);
+  s.ok('admin.users', {}, o.t);
+  s.ok('admin.userSave', { id: o.id, role: 'surveyor', profile: PROFILE }, o.admin);
+  assert.equal(s.err('billing.list', {}, o.t).code, 'role');
+});
+
+test('analysis: needed before the plan, goes stale, limits the plan to approved pests', () => {
+  const s = boot(), o = operator(s), two = [finding(), finding({ id: 'x2', pestId: 'house_mouse', type: 'droppings' })];
+  let v = visit(s, o.t, { findings: two });
+  assert.equal(s.err('visits.plan', { id: v.id }, o.t).code, 'analysis');
+  v = s.ok('visits.analyze', { id: v.id }, o.t);
+  assert.equal(v.analysis.ai, null); assert.ok(v.analysis.notes.length);
+  assert.ok(v.analysis.candidates.filter(c => c.confirmed).length === 2);
+  assert.equal(s.err('visits.plan', { id: v.id }, o.t).code, 'analysis');
+  assert.equal(s.err('visits.approve', { id: v.id, pests: ['bed_bug'] }, o.t).code, 'no_findings');
+  s.ok('visits.approve', { id: v.id, pests: ['house_mouse'] }, o.t);
+  v = s.ok('visits.plan', { id: v.id }, o.t);
+  assert.deepEqual(v.plan.pests.map(p => p.pestId), ['house_mouse']);
+  v.findings[1].note = 'עוד סימן';
+  v = s.ok('visits.save', { visit: v }, o.t);
+  assert.equal(s.err('visits.plan', { id: v.id }, o.t).code, 'analysis');
+});
+
+test('Google AI: request, private details left out, grounded reports, fallback', () => {
+  const s = boot(), o = operator(s); s.state.props.GEMINI_API_KEY = 'gk';
+  const v = visit(s, o.t, { questionnaire: { complaint: 'לקוח בהרצל 5 ביקש חזרה ל-050-1112222 או c@example.com' }, property: { coords: '32.81234, 34.98765' } });
+  s.ok('photos.add', { visitId: v.id, areaId: 'a1', data: '/9j/4AAQ' }, o.t);
+  const sent = []; let code = 200;
+  const R = b => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(b) });
+  s.ctx.UrlFetchApp.fetch = (url, opt) => {
+    const body = JSON.parse(opt.payload); sent.push({ url, opt, body });
+    if (body.tools) return R({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'x' }] }, groundingMetadata: { searchEntryPoint: { renderedContent: '<b>s</b>' }, groundingChunks: [{ web: { uri: 'https://vertexaisearch.cloud.google.com/a', title: 'gov.il' } }, { web: { uri: 'javascript:1', title: 'evil' } }], groundingSupports: [{ segment: { text: 'דיווח חדש על פשפש המיטה בחיפה' }, groundingChunkIndices: [0] }, { segment: { text: 'טקסט בלי מקור תקין בכלל כאן' }, groundingChunkIndices: [1] }] } }] });
+    return R({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ summary: 'סיכום', season: 'עונה', candidates: [{ pestId: 'american_cockroach', likelihood: 'medium', why: 'a', against: '', check: 'c' }, { pestId: 'nope', likelihood: 'high' }] }) }] } }] });
+  };
+  const a = s.ok('visits.analyze', { id: v.id }, o.t).analysis;
+  assert.equal(sent.length, 2);
+  assert.ok(sent[0].url.includes('gemini-2.5-flash-lite')); assert.ok(sent[1].url.includes('gemini-3.8-flash'));
+  assert.equal(sent[1].opt.headers['x-goog-api-key'], 'gk'); assert.ok(!sent[1].url.includes('gk'));
+  const all = JSON.stringify(sent.map(x => x.body));
+  for (const secret of ['050-1112222', 'c@example.com', 'הרצל', 'לקוח ', '32.81234', '03-1234567']) assert.ok(!all.includes(secret), secret);
+  assert.ok(all.includes('חיפה')); assert.ok(all.includes('32.8')); assert.ok(all.includes('/9j/4AAQ'));
+  assert.equal(a.reports.length, 1); assert.equal(a.reports[0].official, true);
+  assert.equal(a.candidates[0].pestId, 'german_cockroach'); assert.ok(a.candidates.some(c => c.pestId === 'american_cockroach' && c.ai));
+  s.ok('admin.engineSet', { engine: 'analysisPhotos', on: false }, o.admin);
+  s.ok('visits.analyze', { id: v.id }, o.t);
+  assert.ok(!JSON.stringify(sent.at(-1).body).includes('/9j/')); assert.equal(sent.length, 3); // the search came from the cache
+  code = 429;
+  const b = s.ok('visits.analyze', { id: v.id }, o.t).analysis;
+  assert.equal(b.ai, null); assert.ok(b.candidates.length); assert.match(b.notes[0][1], /quota/);
+});
+
+test('plan: size of the infested place, amounts from the label, risk and success', () => {
+  const s = boot(), o = operator(s);
+  s.ok('admin.labelSave', { regNo: '101', approve: true, data: { uses: [{ purposes: ['תיקנים'], dose: '50 מ"ל ל-5 ליטר', mixAmount: 50, mixUnit: 'מ"ל', perLiters: 5, m2PerLiter: 20, followUpDays: 45 }] } }, o.admin);
+  let v = visit(s, o.t); v.areas[0].sqm = 30; v.property.infestedSqm = 55;
+  v = s.ok('visits.save', { visit: v }, o.t);
+  const p = plan(s, o.t, { id: v.id }).plan, c = p.chemical[0], x = c.options.find(y => y.regNo === '101');
+  assert.deepEqual({ ...c.size }, { m2: 30, from: 'areas' });
+  assert.deepEqual({ ...x.uses[0].calc }, { m2: 30, litres: 1.5, product: 15, unit: 'מ"ל' });
+  assert.equal(x.followUpDays, 45); assert.equal(s.ctx.followUpFor(p, [{ regNo: '101', pestId: 'german_cockroach' }]).days, 45);
+  for (const y of c.options) { assert.ok(['low', 'medium', 'high'].includes(y.risk.level) && y.risk.why.length); assert.ok(y.success.level && y.success.why.length); }
+  assert.equal(c.options.find(y => y.regNo === '100').uses.length, 0); assert.ok(c.without.success);
+  assert.deepEqual({ ...s.ctx.doseCalc_({ amount: 10, amountUnit: 'גרם', amountPerM2: 100 }, 30) }, { m2: 30, product: 3, unit: 'גרם', litres: null });
+  assert.equal(s.ctx.doseCalc_({ mixAmount: 1, perLiters: 1 }, 30), null);
+});
+
+test('return visit in business days', () => {
+  const { ctx } = boot();
+  assert.equal(ctx.addBusinessDays('2026-12-31', 1), '2027-01-01'); // Friday counts
+  assert.equal(ctx.addBusinessDays('2026-12-31', 2), '2027-01-03'); // Shabbat does not
+  assert.equal(ctx.dayOff('2027-04-21')[0], 'ערב פסח'); assert.equal(ctx.dayOff('2027-04-22')[0], 'פסח');
+  assert.equal(ctx.addBusinessDays('2027-04-20', 1), '2027-04-23');
+});
+
+test('charging and invoices are only simulated', () => {
+  const s = boot(), o = operator(s), v = visit(s, o.t), mails = s.state.mails.length;
+  let fetched = 0; s.ctx.UrlFetchApp.fetch = () => { fetched++; throw new Error('no'); };
+  const m = s.ok('billing.charge', { clientId: v.clientId, visitId: v.id, amount: 100, method: 'card', cardNumber: '4111111111111111' }, o.t);
+  assert.equal(m.total, 118); assert.equal(m.simulated, true); assert.ok(!JSON.stringify(s.state.sheets).includes('4111111111111111'));
+  assert.ok(s.ok('billing.send', { id: m.id, via: 'whatsapp' }, o.t).sent.whatsapp); s.ok('billing.send', { id: m.id, via: 'email' }, o.t);
+  assert.match(s.ok('billing.invoice', { id: m.id }, o.t).html, /לא מסמך מס/);
+  assert.equal(fetched, 0); assert.equal(s.state.mails.length, mails);
+  const b = operator(s, 'other@example.com', { ...PROFILE, licenseNo: '777' });
+  assert.equal(s.err('billing.invoice', { id: m.id }, b.t).code, 'not_found'); assert.equal(s.ok('billing.list', {}, b.t).length, 0);
+});
+
+test('demo data loads and clears without touching real records', () => {
+  const s = boot(), o = operator(s), v = visit(s, o.t), files = Object.keys(s.state.files).length;
+  assert.equal(s.err('admin.demoLoad', {}, o.t).code, 'unknown');
+  s.ok('admin.demoLoad', {}, o.admin);
+  assert.equal(s.err('admin.demoLoad', {}, o.admin).code, 'bad');
+  let h = s.ok('home', {}, o.admin);
+  assert.equal(h.clients.length, 6); assert.equal(h.logs.length, 1);
+  assert.equal(s.ok('home', {}, o.t).visits.length, 1);
+  assert.match(s.ok('logs.html', { id: h.logs[0].id }, o.admin).html, /דוגמה/);
+  assert.equal(s.err('logs.email', { id: h.logs[0].id }, o.admin).code, 'demo');
+  assert.equal(s.err('clients.assign', { id: v.clientId, userId: 'demo_u1' }, o.admin).code, 'bad');
+  s.ok('clients.assign', { id: 'demo_c3', userId: o.id }, o.admin);
+  s.ok('visits.new', { clientId: 'demo_c3' }, o.admin);
+  s.ok('billing.charge', { clientId: 'demo_c1', amount: 5, method: 'cash' }, o.admin);
+  assert.equal(s.ok('admin.status', {}, o.admin).demo, 7);
+  s.ok('admin.demoClear', {}, o.admin);
+  h = s.ok('home', {}, o.admin);
+  assert.deepEqual([h.clients.length, h.visits.length, h.logs.length, s.ok('billing.list', {}, o.admin).length], [1, 1, 0, 0]);
+  assert.ok(!s.ok('admin.users', {}, o.admin).some(u => u.id.startsWith('demo_')));
+  assert.equal(Object.keys(s.state.files).length, files);
 });

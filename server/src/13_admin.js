@@ -7,13 +7,28 @@ function adminUserSet_(p) {
   if (!status) fail_('bad', 'מצב לא מוכר', 'Unknown status');
   var u = withLock_(function () {
     var x = dbGet('Users', p.id);
-    if (!x || x.role === 'admin') fail_('bad', 'אי אפשר לשנות את המשתמש הזה', 'This user cannot be changed');
-    if (status === 'active' && !(x.profile || {}).licenseNo) fail_('bad', 'למשתמש אין פרטי רישיון', 'The user has no licence details');
+    if (!x || x.email === adminEmail_()) fail_('bad', 'אי אפשר לשנות את המשתמש הזה', 'This user cannot be changed');
+    if (status === 'active' && x.role === 'operator' && !(x.profile || {}).licenseNo) fail_('bad', 'למשתמש אין פרטי רישיון', 'The user has no licence details');
     x.status = status;
     if (status === 'active' && !x.subscription.until) x.subscription.until = Date.now() + days_(CONFIG.TRIAL_DAYS);
     return dbPut('Users', x);
   });
-  if (status === 'active') tryMail_(u.email, 'החשבון שלך אושר', '<p>שלום ' + esc_(u.profile.name) + ', החשבון אושר ואפשר להתחיל לעבוד.</p>' + appLink_());
+  if (status === 'active' && !isDemo_(u.id)) tryMail_(u.email, 'החשבון שלך אושר', '<p>שלום ' + esc_(u.profile.name) + ', החשבון אושר ואפשר להתחיל לעבוד.</p>' + appLink_());
+  return adminUsers_();
+}
+/** Role and details of any user. The account that runs the server always stays an administrator. */
+function adminUserSave_(u, p) {
+  var role = own_(ROLES, String(p.role || '')) ? p.role : '';
+  if (!role) fail_('bad', 'רמת הרשאה לא מוכרת', 'Unknown role');
+  withLock_(function () {
+    var x = dbGet('Users', p.id);
+    if (!x) fail_('bad', 'משתמש לא נמצא', 'User not found');
+    if (role !== 'admin' && (x.email === adminEmail_() || x.id === u.id)) fail_('bad', 'אי אפשר להוריד הרשאת Admin מהחשבון הזה', 'Admin access cannot be removed from this account');
+    x.profile = profileClean_(p.profile, role);
+    x.role = role;
+    if (role === 'admin') x.status = 'active';
+    dbPut('Users', x);
+  });
   return adminUsers_();
 }
 /** Rows the administrator's own browser read from data.gov.il when the server could not. */
@@ -74,6 +89,6 @@ function updatesList_(admin) {
   return dbFind('Updates').filter(function (x) { return x.status === 'info' || (admin && x.status === 'pending'); }).sort(function (a, b) { return b.at - a.at; }).slice(0, 200);
 }
 function adminStatus_() {
-  return { version: CONFIG.VERSION, aiKey: aiReady_(), engines: aiEngines_(), photoModel: photoModel_(), model: prop_('CLAUDE_MODEL', CONFIG.MODEL), registry: registryInfo_(), sources: sourcesView_(), jobs: dbFind('Jobs').length,
+  return { version: CONFIG.VERSION, aiKey: aiReady_(), engines: aiEngines_(), photoModel: photoModel_(), model: prop_('CLAUDE_MODEL', CONFIG.MODEL), registry: registryInfo_(), sources: sourcesView_(), jobs: dbFind('Jobs').length, gemini: geminiStatus_(), demo: demoCount_(),
     subscriptionEnforced: prop_('SUBSCRIPTION_ENFORCED', 'false') === 'true', mailLeft: MailApp.getRemainingDailyQuota(), appUrl: prop_('APP_URL', '') };
 }

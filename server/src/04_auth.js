@@ -69,7 +69,7 @@ function userView_(u) {
 function accessOf_(u) {
   if (u.role === 'admin') return 'ok';
   if (u.status !== 'active') return u.status;
-  var exp = dayEnd_(u.profile.licenseExpires);
+  var exp = u.role === 'surveyor' ? Infinity : dayEnd_(u.profile.licenseExpires);
   if (!exp || exp < Date.now()) return 'license_expired';
   if (prop_('SUBSCRIPTION_ENFORCED', 'false') === 'true' && !subscriptionValid_(u)) return 'payment';
   return 'ok';
@@ -86,28 +86,36 @@ function subscriptionActivate_(userId, plan, providerRef) {
   return dbPut('Users', u);
 }
 
-function profileSave_(u, p) {
-  var x = p.profile || {}, prof = {
+/** Reads and checks account details. A surveyor needs no licence; an administrator may leave it empty. */
+function profileClean_(x, role) {
+  x = x || {};
+  var prof = {
     name: str_(x.name, 80), phone: str_(x.phone, 30), address: str_(x.address, 200), business: str_(x.business, 120),
     licenseNo: digits_(x.licenseNo).slice(0, 12), licenseType: LICENSES[x.licenseType] ? x.licenseType : '', licenseExpires: str_(x.licenseExpires, 10)
   };
   if (!prof.name || digits_(prof.phone).length < 9 || !prof.address) fail_('missing', 'יש למלא שם, טלפון וכתובת', 'Name, phone and address are required');
-  if (u.role !== 'admin' || prof.licenseNo) {
+  if (role === 'surveyor') { prof.licenseNo = prof.licenseType = prof.licenseExpires = ''; }
+  else if (role !== 'admin' || prof.licenseNo) {
     if (!prof.licenseNo || !prof.licenseType || !dayEnd_(prof.licenseExpires)) fail_('missing', 'יש למלא מספר, סוג ותוקף רישיון', 'Licence number, type and expiry are required');
     if (dayEnd_(prof.licenseExpires) < Date.now()) fail_('expired', 'תוקף הרישיון פג', 'The licence has expired');
   }
-  var old = u.profile || {};
+  return prof;
+}
+function profileSave_(u, p) {
+  // an active account keeps its role; before approval the applicant says which one they need
+  var role = u.role === 'admin' || u.status === 'active' || u.status === 'blocked' ? u.role : (p.profile || {}).role === 'surveyor' ? 'surveyor' : 'operator';
+  var prof = profileClean_(p.profile, role), old = u.profile || {};
   var identityChanged = ['name', 'licenseNo', 'licenseType', 'licenseExpires'].some(function (k) { return (old[k] || '') !== prof[k]; });
   var needsReview = u.role !== 'admin' && (u.status !== 'active' || identityChanged) && u.status !== 'blocked';
-  var check = needsReview ? licenseLookup_(prof) : null;
+  var check = !needsReview ? null : role === 'surveyor' ? { result: 'none', at: Date.now(), textHe: 'סוקר, לא נדרש רישיון', textEn: 'Surveyor, no licence needed' } : licenseLookup_(prof);
   var saved = withLock_(function () {
     var cur = dbGet('Users', u.id);
     cur.profile = prof;
-    if (needsReview) { cur.status = 'pending'; cur.verification = check; }
+    if (needsReview) { cur.status = 'pending'; cur.role = role; cur.verification = check; }
     return dbPut('Users', cur);
   });
-  if (needsReview) tryMail_(adminEmail_(), 'מדביר ממתין לאישור: ' + prof.name,
-    '<p>' + esc_(prof.name) + ', רישיון ' + esc_(prof.licenseNo) + '</p><p>בדיקה מול מאגר המשרד: ' + esc_(check.textHe) + '</p>' + appLink_('#/admin/users'));
+  if (needsReview) tryMail_(adminEmail_(), ROLES[role][0] + ' ממתין לאישור: ' + prof.name,
+    '<p>' + esc_(prof.name) + (prof.licenseNo ? ', רישיון ' + esc_(prof.licenseNo) : '') + '</p><p>בדיקה מול מאגר המשרד: ' + esc_(check.textHe) + '</p>' + appLink_('#/admin/users'));
   return userView_(saved);
 }
 function appLink_(hash) { var u = prop_('APP_URL', ''); return u ? '<p><a href="' + esc_(u + (hash || '')) + '">מעבר למערכת</a></p>' : ''; }
@@ -152,7 +160,7 @@ function licenseLookup_(prof) {
 }
 /** Daily: an approved operator whose licence lapsed, was cancelled or suspended loses access. */
 function recheckLicenses_() {
-  dbFind('Users').filter(function (u) { return u.role !== 'admin' && u.status === 'active'; }).slice(0, 200).forEach(function (u) {
+  dbFind('Users').filter(function (u) { return u.role === 'operator' && u.status === 'active' && !isDemo_(u.id); }).slice(0, 200).forEach(function (u) {
     var c = licenseLookup_(u.profile);
     if (c.result === 'unavailable') return;
     var lost = c.result === 'mismatch' && /תוקף|בוטל|מושעה/.test(c.textHe);

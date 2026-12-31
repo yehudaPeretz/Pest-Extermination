@@ -3,38 +3,57 @@
 var PUBLIC_ACTIONS = { 'auth.request': authRequest_, 'auth.verify': authVerify_ };
 /** Any signed-in user, also before approval. */
 var ACCOUNT_ACTIONS = {
-  'me': function (u) { return userView_(u); },
+  'me': function (u) { var v = userView_(u); v.server = CONFIG.VERSION; return v; },
   'profile.save': profileSave_,
   'auth.logout': function (u, p, token) { withLock_(function () { dbDelete('Sessions', sha_(token)); }); return { ok: true }; }
 };
 /** Approved operators only. */
 var USER_ACTIONS = {
   'home': function (u) {
-    return { visits: dbFind('Visits', { owner: u.id }).map(visitSummary_), clients: dbFind('Clients', { owner: u.id }), logs: dbFind('Logs', { owner: u.id }).map(logSummary_), registry: registryInfo_(), ai: aiOn_('photo') };
+    var all = u.role === 'admin', mine = all ? {} : { owner: u.id }, users = u.role === 'operator' ? [u] : dbFind('Users'), people = {};
+    users.forEach(function (x) { if (all || x.id === u.id || x.role !== 'surveyor') people[x.id] = { name: x.profile.name || (all ? x.email : ''), role: x.role, can: x.role !== 'surveyor' && accessOf_(x) === 'ok' }; });
+    return {
+      visits: dbFind('Visits', mine).map(visitSummary_), clients: dbFind('Clients', mine), logs: dbFind('Logs', mine).map(logSummary_), people: people,
+      handed: u.role === 'surveyor' ? dbFind('Visits').filter(function (v) { return v.surveyorId === u.id; }).map(visitSummary_) : [],
+      registry: registryInfo_(), ai: aiOn_('photo')
+    };
   },
   'clients.save': clientSave_,
+  'clients.assign': clientAssign_,
   'visits.new': visitNew_,
+  'visits.assign': visitAssign_,
+  'visits.analyze': visitAnalyze_,
+  'visits.approve': visitApprove_,
   'visits.get': function (u, p) {
-    var v = dbOwn('Visits', p.id, u.id);
-    return { visit: v, client: dbOwn('Clients', v.clientId, u.id), photos: dbFind('Photos', { owner: u.id, parent: v.id }).map(photoView_), ai: aiOn_('photo') };
+    var v = dbOwn('Visits', p.id, u);
+    return { visit: v, client: dbOwn('Clients', v.clientId, u), photos: dbFind('Photos', { parent: v.id }).map(photoView_), ai: aiOn_('photo'), gemini: geminiOn_('analysis') };
   },
   'visits.save': visitSave_,
   'visits.plan': visitPlan_,
   'visits.delete': visitDelete_,
   'photos.add': photoAdd_,
-  'photos.get': function (u, p) { return { data: fileB64_(dbOwn('Photos', p.id, u.id).fileId) }; },
+  'photos.get': function (u, p) { return { data: fileB64_(dbOwn('Photos', p.id, u).fileId) }; },
   'photos.analyze': photoAnalyze_,
   'photos.delete': photoDelete_,
   'logs.issue': logIssue_,
   'logs.html': logHtml_,
   'logs.email': logEmail_,
   'logs.note': logNote_,
+  'billing.list': billingList_,
+  'billing.charge': billingCharge_,
+  'billing.invoice': billingInvoice_,
+  'billing.send': billingSend_,
   'registry.list': function () { return registryList_(); },
   'labels.thumbs': function () { return labelThumbs_(); },
   'labels.page': function (u, p) { return labelPage_(p); },
   'updates.list': function (u) { return { updates: updatesList_(false), sources: sourcesView_() }; }
 };
+/** A surveyor examines and diagnoses. Treatment, logs and charges need a licensed controller. */
+var TREATER_ACTIONS = /^(visits\.(approve|plan)|logs\.|billing\.)/;
 var ADMIN_ACTIONS = {
+  'admin.userSave': adminUserSave_,
+  'admin.demoLoad': function () { return demoLoad_(); },
+  'admin.demoClear': function () { return demoClear_(); },
   'admin.status': function () { return adminStatus_(); },
   'admin.users': function () { return adminUsers_(); },
   'admin.userSet': function (u, p) { return adminUserSet_(p); },
@@ -75,6 +94,7 @@ function handle(req) {
     if ((fn = own_(ACCOUNT_ACTIONS, a))) return { ok: true, data: fn(u, p, String(req.token)) };
     var access = accessOf_(u);
     if (access !== 'ok') fail_('access', 'החשבון עוד לא פעיל', 'The account is not active yet', { access: access });
+    if (u.role === 'surveyor' && TREATER_ACTIONS.test(a)) fail_('role', 'הפעולה הזאת מותרת רק למדביר ברישיון', 'Only a licensed controller may do this');
     if ((fn = own_(USER_ACTIONS, a))) return { ok: true, data: fn(u, p) };
     if (u.role === 'admin' && (fn = own_(ADMIN_ACTIONS, a))) return { ok: true, data: fn(u, p) };
     fail_('unknown', 'פעולה לא מוכרת', 'Unknown action');
@@ -101,7 +121,7 @@ function setup() {
   }
   if (!prop_('FILES_ID', '')) setProp_('FILES_ID', DriveApp.createFolder('מערכת המדבירים - תמונות וחתימות (לא לשתף)').getId());
   TABLES.forEach(function (t) {
-    if (!book().getSheetByName(t)) book().insertSheet(t).getRange(1, 1, 1, COLS).setValues([['id', 'owner', 'parent', 'updated', 'json1', 'json2', 'json3', 'json4']]);
+    sheet_(t);
   });
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('daily').timeBased().everyDays(1).atHour(5).create();

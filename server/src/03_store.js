@@ -3,7 +3,7 @@
  *   id | owner | parent | updated | json in up to four cells
  * Text typed by users lives only inside the JSON cell, so it can never become a formula.
  */
-var TABLES = ['Users', 'Sessions', 'Clients', 'Visits', 'Photos', 'Logs', 'Products', 'Labels', 'Restrictions', 'Updates', 'Sources', 'Jobs', 'Knowledge', 'LabelImages'];
+var TABLES = ['Users', 'Sessions', 'Clients', 'Visits', 'Photos', 'Logs', 'Products', 'Labels', 'Restrictions', 'Updates', 'Sources', 'Jobs', 'Knowledge', 'LabelImages', 'Payments'];
 var PARTS = 4;
 var COLS = 4 + PARTS;
 var book_ = null;
@@ -17,7 +17,13 @@ function book() {
 }
 function sheet_(table) {
   var s = book().getSheetByName(table);
-  if (!s) throw new Error('missing table ' + table);
+  if (s) return s;
+  if (TABLES.indexOf(table) < 0) throw new Error('missing table ' + table);
+  return sheetNew_(table); // a table added by a newer version
+}
+function sheetNew_(table) {
+  var s = book().insertSheet(table);
+  s.getRange(1, 1, 1, COLS).setValues([['id', 'owner', 'parent', 'updated', 'json1', 'json2', 'json3', 'json4']]);
   return s;
 }
 function meta_(table) {
@@ -36,7 +42,7 @@ function readRows_(table, metas) {
     var first = metas[i].row, vals = s.getRange(first, 5, metas[j].row - first + 1, PARTS).getValues();
     for (var k = i; k <= j; k++) {
       var o = decode_(vals[metas[k].row - first]);
-      o.id = metas[k].id; o.updated = metas[k].updated;
+      o.id = metas[k].id; o.updated = metas[k].updated; o.owner = metas[k].owner;
       out.push(o);
     }
     i = j + 1;
@@ -52,16 +58,16 @@ function dbFind(table, filter) {
 }
 function dbMeta(table, id) { return meta_(table).filter(function (m) { return m.id === id; })[0] || null; }
 function dbGet(table, id) { var m = dbMeta(table, String(id)); return m ? readRows_(table, [m])[0] : null; }
-/** The record, only if it belongs to this user. Every user-facing read goes through here. */
-function dbOwn(table, id, owner) {
+/** The record, only if it belongs to this user or the user is an administrator. Every user-facing read goes through here. */
+function dbOwn(table, id, u) {
   var m = dbMeta(table, String(id));
-  if (!m || m.owner !== owner) fail_('not_found', 'הרשומה לא נמצאה', 'Record not found');
+  if (!m || (m.owner !== u.id && u.role !== 'admin')) fail_('not_found', 'הרשומה לא נמצאה', 'Record not found');
   return readRows_(table, [m])[0];
 }
 /** JSON split over PARTS cells. The leading | keeps Sheets from reading a part as a formula or a number. */
 function encode_(obj) {
   var copy = {}, out = [];
-  Object.keys(obj).forEach(function (k) { if (k !== 'id' && k !== 'updated') copy[k] = obj[k]; });
+  Object.keys(obj).forEach(function (k) { if (k !== 'id' && k !== 'updated' && k !== 'owner') copy[k] = obj[k]; });
   var json = JSON.stringify(copy);
   if (json.length > CONFIG.MAX_CELL * PARTS) fail_('too_big', 'הרשומה גדולה מדי. קצרו את הטקסט או פצלו לשני ביקורים', 'The record is too large. Shorten the text or split it into two visits');
   for (var i = 0; i < PARTS; i++) { var c = json.slice(i * CONFIG.MAX_CELL, (i + 1) * CONFIG.MAX_CELL); out.push(c ? '|' + c : ''); }
