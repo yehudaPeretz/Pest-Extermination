@@ -7,10 +7,10 @@ function withHome(root, draw) {
 }
 var byNew = function (a, b) { return b.updated - a.updated; };
 function visitRow(v) {
-  return h('a', { href: '#/visit/' + v.id }, h('div', { class: 'grow' }, h('b', {}, v.clientName), h('div', { class: 'small mute' }, [v.city, v.pests.map(pestName).join(', ')].filter(Boolean).join(' · '))), h('div', { class: 'col tight', style: 'align-items:flex-end' }, v.status === 'closed' ? h('span', { class: 'tag ok' }, L('יומן ', 'Log ') + v.logNo) : h('span', { class: 'tag warn' }, L(STEPS[v.step - 1])), h('span', { class: 'small mute num' }, when(v.created))));
+  return h('a', { href: '#/visit/' + v.id }, h('div', { class: 'grow' }, h('b', {}, v.clientName), h('div', { class: 'small mute' }, [v.city, v.pests.map(pestName).join(', ')].filter(Boolean).join(' · ')), isRole('admin') && App.home && ownerTag(App.home, v.ownerId)), h('div', { class: 'col tight', style: 'align-items:flex-end' }, v.status === 'closed' ? h('span', { class: 'tag ok' }, L('יומן ', 'Log ') + v.logNo) : h('span', { class: 'tag warn' }, stepName(steps()[Math.min(v.step, steps().length) - 1])), h('span', { class: 'small mute num' }, when(v.created))));
 }
 function logRow(g) {
-  return h('a', { href: '#/log/' + g.id }, h('b', { class: 'num', style: 'min-width:34px' }, g.no), h('div', { class: 'grow' }, h('b', {}, g.client), h('div', { class: 'small mute' }, g.address), h('div', { class: 'small mute' }, g.pests.concat(g.products).join(', '))), h('span', { class: 'small mute num' }, when(g.issued)));
+  return h('a', { href: '#/log/' + g.id }, h('b', { class: 'num', style: 'min-width:34px' }, g.no), h('div', { class: 'grow' }, h('b', {}, g.client), h('div', { class: 'small mute' }, g.address), isRole('admin') && g.operator && h('span', { class: 'tag info' }, g.operator), h('div', { class: 'small mute' }, g.pests.concat(g.products).join(', '))), h('span', { class: 'small mute num' }, when(g.issued)));
 }
 
 function homePage(root) {
@@ -21,6 +21,7 @@ function homePage(root) {
       h('div', { class: 'hero' }, h('h1', {}, name ? L('שלום ', 'Hello ') + App.me.profile.name : L('שלום', 'Hello')), h('p', {}, L('מצלמים, מאשרים את הממצאים ומקבלים תוכנית טיפול לפי הדברה משולבת.', 'Take photos, confirm the findings and get an IPM treatment plan.')), btn(L('ביקור חדש', 'New visit'), visitStart, '', 'plus')),
       App.me.role === 'admin' && !d.registry.full && h('div', { class: 'note warn row' }, h('span', { class: 'grow' }, L('מאגר התכשירים המלא עוד לא נטען.', 'The full product registry has not been loaded.')), h('a', { class: 'btn sm', href: '#/admin/monitor' }, L('לעדכון המאגר', 'Update the registry'))),
       h('section', { class: 'col' }, h('h2', {}, L('ביקורים פתוחים', 'Open visits')), open.length ? h('div', { class: 'list' }, open.slice(0, 6).map(visitRow)) : empty(L('אין ביקורים פתוחים.', 'No open visits.'))),
+      (d.handed || []).length ? h('section', { class: 'col' }, h('h2', {}, L('ביקורים שהעברת', 'Visits you handed over')), h('div', { class: 'list' }, d.handed.slice(0, 10).map(function (v) { return h('div', {}, h('div', { class: 'grow' }, h('b', {}, v.clientName), h('div', { class: 'small mute' }, v.city)), ownerTag(d, v.ownerId), v.status === 'closed' && h('span', { class: 'tag ok' }, L('הסתיים', 'Done'))); }))) : null,
       logs.length ? h('section', { class: 'col' }, h('div', { class: 'row between' }, h('h2', {}, L('יומנים אחרונים', 'Recent logs')), h('a', { href: '#/logs' }, L('לכל היומנים', 'All logs'))), h('div', { class: 'list' }, logs.slice(0, 4).map(logRow))) : null));
   });
 }
@@ -29,7 +30,7 @@ function visitStart(clientId) {
   if (typeof clientId === 'string') return start(clientId);
   modal(L('ביקור חדש', 'New visit'), function (close) {
     var s = { q: '' }, box = h('div', { class: 'list' }), clients = (App.home || { clients: [] }).clients;
-    var draw = function () { var f = clients.filter(function (c) { return (c.name + c.phone + c.address + c.city).indexOf(s.q) >= 0; }).slice(0, 8); box.hidden = !f.length; put(box, f.map(function (c) { return h('div', {}, h('div', { class: 'grow' }, h('b', {}, c.name), h('div', { class: 'small mute' }, c.address + (c.city ? ', ' + c.city : ''))), btn(L('בחירה', 'Select'), function () { return start(c.id).then(close); }, 'sm')); })); }; draw();
+    var draw = function () { var f = clients.filter(function (c) { return (c.name + c.phone + c.address + c.city).indexOf(s.q) >= 0; }).slice(0, 8); box.hidden = !f.length; put(box, f.map(function (c) { return h('div', {}, h('div', { class: 'grow' }, h('b', {}, c.name), h('div', { class: 'small mute' }, c.address + (c.city ? ', ' + c.city : '')), isRole('admin') && ownerTag(App.home, c.owner)), btn(L('בחירה', 'Select'), function () { return start(c.id).then(close); }, 'sm')); })); }; draw();
     return [btn(L('לקוח חדש', 'New client'), function () { close(); clientEdit(null, start); }, 'go', 'plus'), clients.length ? [field(s, 'q', L('או חיפוש לקוח קיים', 'Or find an existing client'), { change: draw }), box] : null];
   });
 }
@@ -46,18 +47,19 @@ function searchList(root, title, items, text, row, none, action) {
 }
 function clientsPage(root) {
   withHome(root, function (d) {
-    searchList(root, L('לקוחות', 'Clients'), d.clients.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }), function (c) { return [c.name, c.phone, c.address, c.city].join(' '); }, function (c) { return h('a', { href: '#/client/' + c.id }, h('div', { class: 'grow' }, h('b', {}, c.name), h('div', { class: 'small mute' }, c.address + (c.city ? ', ' + c.city : ''))), h('span', { class: 'small mute ltr' }, c.phone)); }, L('עוד אין לקוחות.', 'No clients yet.'), btn(L('לקוח חדש', 'New client'), function () { clientEdit(null); }, 'go', 'plus'));
+    searchList(root, L('לקוחות', 'Clients'), d.clients.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }), function (c) { return [c.name, c.phone, c.address, c.city, ((d.people || {})[c.owner] || {}).name].join(' '); }, function (c) { return h('a', { href: '#/client/' + c.id }, h('div', { class: 'grow' }, h('b', {}, c.name), h('div', { class: 'small mute' }, c.address + (c.city ? ', ' + c.city : '')), ownerTag(d, c.owner)), h('span', { class: 'small mute ltr' }, c.phone)); }, L('עוד אין לקוחות.', 'No clients yet.'), btn(L('לקוח חדש', 'New client'), function () { clientEdit(null); }, 'go', 'plus'));
   });
 }
 function clientPage(root, id) {
   withHome(root, function (d) {
     var c = d.clients.filter(function (x) { return x.id === id; })[0], vs = d.visits.filter(function (v) { return v.clientId === id; }).sort(byNew);
     if (!c) { put(root, empty(L('הלקוח לא נמצא.', 'Client not found.'))); return; }
-    put(root, h('div', { class: 'col' }, h('h1', {}, c.name), h('div', { class: 'card col tight' }, h('a', { href: 'tel:' + c.phone, class: 'ltr', style: 'align-self:flex-start' }, c.phone), h('p', {}, c.address + (c.city ? ', ' + c.city : '')), c.email && h('p', { class: 'ltr', style: 'align-self:flex-start' }, c.email), c.idNumber && h('p', {}, L('ת"ז או ח"פ: ', 'ID: ') + c.idNumber), c.notes && h('p', { class: 'mute' }, c.notes)), h('div', { class: 'row' }, btn(L('ביקור חדש', 'New visit'), function () { return visitStart(c.id); }, 'go', 'plus'), btn(L('עריכה', 'Edit'), function () { clientEdit(c); })), h('h2', {}, L('ביקורים', 'Visits')), vs.length ? h('div', { class: 'list' }, vs.map(visitRow)) : empty(L('עוד אין ביקורים.', 'No visits yet.'))));
+    var same = d.clients.filter(function (x) { return (x.group || x.id) === (c.group || c.id); });
+    put(root, h('div', { class: 'col' }, h('h1', {}, c.name), d.people && h('div', { class: 'row' }, h('span', { class: 'small mute' }, L('שייך למדביר: ', 'Belongs to: ')), ownerTag(d, c.owner), same.length > 1 && h('span', { class: 'small mute' }, L('עבד גם עם: ', 'Also worked with: ')), same.filter(function (x) { return x !== c; }).map(function (x) { return h('a', { href: '#/client/' + x.id }, ((d.people || {})[x.owner] || {}).name || ''); })), h('div', { class: 'card col tight' }, h('a', { href: 'tel:' + c.phone, class: 'ltr', style: 'align-self:flex-start' }, c.phone), h('p', {}, c.address + (c.city ? ', ' + c.city : '')), c.email && h('p', { class: 'ltr', style: 'align-self:flex-start' }, c.email), c.idNumber && h('p', {}, L('ת"ז או ח"פ: ', 'ID: ') + c.idNumber), c.notes && h('p', { class: 'mute' }, c.notes)), h('div', { class: 'row' }, btn(L('ביקור חדש', 'New visit'), function () { return visitStart(c.id); }, 'go', 'plus'), btn(L('עריכה', 'Edit'), function () { clientEdit(c); }), !oldServer() && !isRole('surveyor') && btn(L('גבייה', 'Charge'), function () { billingStart(c.id); }), isRole('admin') && !oldServer() && btn(L('שיוך למדביר נוסף', 'Add another controller'), function () { personPick(L('שיוך למדביר נוסף', 'Add another controller'), L('הלקוח יופיע ברשימה פעם אחת אצל כל מדביר.', 'The client will be listed once under each controller.'), same.map(function (x) { return x.owner; }), function (id) { return api('clients.assign', { id: c.id, userId: id }).then(function () { App.home = null; toast(L('הלקוח שויך', 'The client was assigned')); route(true); }); }); })), h('h2', {}, L('ביקורים', 'Visits')), vs.length ? h('div', { class: 'list' }, vs.map(visitRow)) : empty(L('עוד אין ביקורים.', 'No visits yet.'))));
   });
 }
 function visitsPage(root) { withHome(root, function (d) { searchList(root, L('ביקורים', 'Visits'), d.visits.slice().sort(byNew), function (v) { return [v.clientName, v.address, v.city, v.pests.map(pestName).join(' ')].join(' '); }, visitRow, L('עוד אין ביקורים.', 'No visits yet.'), btn(L('ביקור חדש', 'New visit'), function () { visitStart(); }, 'go', 'plus')); }); }
-function logsPage(root) { withHome(root, function (d) { searchList(root, L('יומני ביצוע', 'Execution logs'), d.logs.slice().sort(function (a, b) { return b.no - a.no; }), function (g) { return [g.no, g.client, g.address, g.pests.join(' '), g.products.join(' '), when(g.issued)].join(' '); }, logRow, L('יומן נוצר בסוף ביקור.', 'A log is created at the end of a visit.')); }); }
+function logsPage(root) { withHome(root, function (d) { searchList(root, L('יומני ביצוע', 'Execution logs'), d.logs.slice().sort(function (a, b) { return b.issued - a.issued; }), function (g) { return [g.no, g.client, g.address, g.pests.join(' '), g.products.join(' '), when(g.issued)].join(' '); }, logRow, L('יומן נוצר בסוף ביקור.', 'A log is created at the end of a visit.')); }); }
 function logPage(root, id) {
   put(root, loading());
   api('logs.html', { id: id }).then(function show(d) {
@@ -65,6 +67,7 @@ function logPage(root, id) {
     var f = h('iframe', { class: 'doc', sandbox: 'allow-same-origin allow-modals', title: L('יומן ביצוע', 'Execution log') }); f.srcdoc = d.html;
     put(root, h('div', { class: 'col' }, h('h1', {}, L('יומן ביצוע מס\' ', 'Execution log no. ') + d.no), h('div', { class: 'row' }, btn(L('הדפסה או שמירה כ-PDF', 'Print or save as PDF'), function () { f.contentWindow.focus(); f.contentWindow.print(); }, 'go'),
       d.email && btn(L('שליחה ללקוח בדוא"ל', 'Email to client'), function () { confirmBox(L('לשלוח ללקוח?', 'Send to client?'), L('היומן יישלח אל ', 'The log will be sent to ') + d.email, L('שליחה', 'Send'), function () { return api('logs.email', { id: id }).then(function () { toast(DEMO ? L('בדמו לא נשלח דוא"ל', 'The demo does not send email') : L('היומן נשלח', 'The log was sent')); }); }); }),
+      d.event && d.event.date && btn(L('הביקור החוזר ליומן', 'Return visit to calendar'), function () { calendarOpen(d.event); }), d.summary && btn(L('גבייה', 'Charge'), function () { billingStart(d.summary.clientId, d.summary.visitId); }),
       btn(L('הוספת תיקון', 'Add a correction'), function () { var x = { t: '' }; modal(L('תיקון ליומן', 'Correction'), function (close) { return [h('p', { class: 'mute' }, L('היומן המקורי לא משתנה. התיקון נוסף בסופו עם תאריך.', 'The original stays as it is. The correction is added at the end with a date.')), field(x, 't', L('התיקון', 'Correction'), { area: true, max: 600 }), btn(L('הוספה', 'Add'), function () { return api('logs.note', { id: id, text: x.t }).then(function (r) { close(); show(r); }); }, 'go')]; }); })), f));
   }).catch(function (e) { if (!e.handled) put(root, empty(errText(e))); });
 }
@@ -103,19 +106,27 @@ function updatesPage(root) {
 }
 
 /* ---- account and sign-in ---- */
-function profileForm(x, label, done) {
-  return h('div', { class: 'col' }, h('div', { class: 'grid' }, field(x, 'name', L('שם מלא, כמו ברישיון', 'Full name, as on the licence'), { req: true, auto: 'name' }), field(x, 'phone', L('טלפון נייד', 'Mobile phone'), { req: true, type: 'tel', dir: 'ltr', auto: 'tel' }), field(x, 'address', L('כתובת', 'Address'), { req: true, auto: 'street-address' }), field(x, 'business', L('שם העסק', 'Business name')), field(x, 'licenseNo', L('מספר רישיון', 'Licence number'), { req: true, mode: 'numeric' }), field(x, 'licenseType', L('סוג רישיון', 'Licence type'), { req: true, options: META.licenses }), field(x, 'licenseExpires', L('בתוקף עד', 'Valid until'), { req: true, type: 'date' })), btn(label, function () { return api('profile.save', { profile: x }).then(function (u) { App.me = u; done(); }); }, 'go'));
+function profileFields(x, role) {
+  var box = h('div', { class: 'grid' }), wrap = h('div', { class: 'col' }, box), last = null;
+  var draw = function () { last = role(); var sv = last === 'surveyor', need = last === 'operator'; put(box, field(x, 'name', L('שם מלא, כמו ברישיון', 'Full name, as on the licence'), { req: true, auto: 'name' }), field(x, 'phone', L('טלפון נייד', 'Mobile phone'), { req: true, type: 'tel', dir: 'ltr', auto: 'tel' }), field(x, 'address', L('כתובת', 'Address'), { req: true, auto: 'street-address' }), field(x, 'business', L('שם העסק', 'Business name')), !sv && [field(x, 'licenseNo', L('מספר רישיון', 'Licence number'), { req: need, mode: 'numeric' }), field(x, 'licenseType', L('סוג רישיון', 'Licence type'), { req: need, options: META.licenses }), field(x, 'licenseExpires', L('בתוקף עד', 'Valid until'), { req: need, type: 'date' })]); };
+  draw();
+  wrap.addEventListener('rolechange', draw);
+  return wrap;
+}
+function profileForm(x, label, done, choose) {
+  var me = App.me, r = { role: me.role === 'surveyor' ? 'surveyor' : me.role }, fields = profileFields(x, function () { return r.role; });
+  return h('div', { class: 'col' }, choose && !oldServer() && me.role !== 'admin' && [chips(r, 'role', L('ההרשאה המבוקשת', 'Role requested'), { operator: META.roles.operator, surveyor: META.roles.surveyor }, { change: function () { if (!r.role) r.role = 'operator'; x.role = r.role; fields.dispatchEvent(new Event('rolechange')); } }), h('p', { class: 'small mute' }, L('סוקר מתשאל ומאבחן, בלי לתעד הדברה ובלי יומן ביצוע, ולכן לא נדרש רישיון. אם לא נבחר דבר, הבקשה היא למדביר ברישיון.', 'A surveyor questions and diagnoses, with no treatment records and no execution log, so no licence is needed. If nothing is chosen, the request is for a licensed controller.'))], fields, btn(label, function () { return api('profile.save', { profile: x }).then(function (u) { App.me = u; done(); }); }, 'go'));
 }
 function accountPage(root) {
   var me = App.me, s = me.subscription;
-  put(root, h('div', { class: 'col' }, h('h1', {}, L('החשבון שלי', 'My account')), h('p', { class: 'mute ltr', style: 'align-self:flex-start' }, me.email),
+  put(root, h('div', { class: 'col' }, h('h1', {}, L('החשבון שלי', 'My account')), h('div', { class: 'row' }, h('span', { class: 'mute ltr' }, me.email), META.roles[me.role] && h('span', { class: 'tag info' }, L(META.roles[me.role]))),
     h('div', { class: 'card col' }, h('h2', {}, L('פרטים שמופיעים ביומן', 'Details shown in the log')), me.role !== 'admin' && h('p', { class: 'small mute' }, L('שינוי בשם או ברישיון מחזיר את החשבון לאישור.', 'Changing the name or licence sends the account back for approval.')), profileForm(Object.assign({}, me.profile), L('שמירה', 'Save'), function () { toast(L('נשמר', 'Saved')); if (App.me.access !== 'ok') boot(); })),
     h('div', { class: 'card col tight' }, h('h2', {}, L('מנוי', 'Subscription')), h('p', {}, L(META.plans[s.plan].name) + (s.until ? L(', בתוקף עד ', ', valid until ') + when(s.until) : '')), h('p', { class: 'small mute' }, L('תשלום באתר יתווסף בהמשך. כרגע השימוש ללא תשלום.', 'Online payment will be added later. Use is currently free.'))),
     h('div', { class: 'row' }, btn(LANG === 'he' ? 'English' : 'עברית', switchLang), h('a', { class: 'btn', href: '#/updates' }, L('עדכונים', 'Updates')), !DEMO && btn(L('יציאה', 'Sign out'), logout, 'bad'))));
 }
 function switchLang() { store.set('lang', LANG === 'he' ? 'en' : 'he'); location.reload(); }
 function logout() { return api('auth.logout').catch(function () {}).then(function () { token = null; store.del('token'); App.me = App.home = V = null; go('#/login'); boot(); }); }
-function authShell(root) { var a = [h('img', { src: 'icon.svg', alt: '' })]; for (var i = 1; i < arguments.length; i++) a.push(arguments[i]); a.push(h('div', {}, btn(LANG === 'he' ? 'English' : 'עברית', switchLang, 'link'))); put(root, h('main', { class: 'auth' }, a)); }
+function authShell(root) { var a = [h('img', { src: 'icon.svg', alt: '' })]; for (var i = 1; i < arguments.length; i++) a.push(arguments[i]); a.push(h('div', {}, btn(LANG === 'he' ? 'English' : 'עברית', switchLang, 'link'))); put(root, pilotStrip(), h('main', { class: 'auth' }, a)); }
 function loginPage(root) {
   var x = { email: '', code: '' };
   var ask = function () {
@@ -130,7 +141,7 @@ function loginPage(root) {
 function gatePage(root, access) {
   var me = App.me, out = btn(L('יציאה', 'Sign out'), logout, 'link');
   if (access === 'new' || access === 'license_expired' || access === 'rejected') {
-    authShell(root, h('h1', {}, access === 'new' ? L('פרטי הרישיון שלך', 'Your licence details') : access === 'rejected' ? L('הבקשה לא אושרה', 'The request was not approved') : L('תוקף הרישיון פג', 'Your licence has expired')), h('p', { class: 'mute' }, access === 'new' ? L('הפרטים נבדקים מול מאגר המדבירים של המשרד, ואז מנהל המערכת מאשר את החשבון.', 'The details are checked against the Ministry\'s list, then an administrator approves the account.') : L('אפשר לעדכן את הפרטים ולשלוח שוב לאישור.', 'Update the details and send again for approval.')), profileForm(Object.assign({}, me.profile), L('שליחה לאישור', 'Send for approval'), boot), out);
+    authShell(root, h('h1', {}, access === 'new' ? L('פרטי הרישיון שלך', 'Your licence details') : access === 'rejected' ? L('הבקשה לא אושרה', 'The request was not approved') : L('תוקף הרישיון פג', 'Your licence has expired')), h('p', { class: 'mute' }, access === 'new' ? L('הפרטים נבדקים מול מאגר המדבירים של המשרד, ואז מנהל המערכת מאשר את החשבון.', 'The details are checked against the Ministry\'s list, then an administrator approves the account.') : L('אפשר לעדכן את הפרטים ולשלוח שוב לאישור.', 'Update the details and send again for approval.')), profileForm(Object.assign({ role: me.role }, me.profile), L('שליחה לאישור', 'Send for approval'), boot, true), out);
     return;
   }
   var t = { pending: ['החשבון ממתין לאישור', 'Waiting for approval', 'נשלח אליך דוא"ל כשהחשבון יאושר. אם פג תוקף הרישיון, אפשר לעדכן את הפרטים.', 'We will email you when the account is approved. If your licence lapsed, you can update the details.'], blocked: ['החשבון חסום', 'Account blocked', 'לפרטים יש לפנות למנהל המערכת.', 'Contact the administrator for details.'], payment: ['המנוי הסתיים', 'Subscription ended', 'לחידוש יש לפנות למנהל המערכת.', 'Contact the administrator to renew.'] }[access] || ['אין גישה', 'No access', '', ''];

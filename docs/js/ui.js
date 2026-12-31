@@ -28,7 +28,7 @@ function put(el) { el.textContent = ''; for (var i = 1; i < arguments.length; i+
 var ICONS = {
   home: 'M4 11l8-7 8 7v9h-6v-6h-4v6H4z', visit: 'M9 4h6v3H9zM7 5H5v16h14V5h-2M8 12h8M8 16h5', people: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-4 2.500-6 6-6s6 2 6 6M16 4.500a3.500 3.500 0 010 6.500M17.500 14.500c2.200.8 3.500 2.700 3.500 5.500',
   log: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5', flask: 'M9 3h6M10 3v6l-5 10a1.500 1.500 0 001.400 2h11.200a1.500 1.500 0 001.400-2l-5-10V3M7.500 15h9', bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4',
-  gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4.500 3-7 8-7s8 2.500 8 7', camera: 'M4 8h4l2-3h4l2 3h4v12H4zM12 17a3.500 3.500 0 100-7 3.500 3.500 0 000 7z', image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9.500h.01', plus: 'M12 5v14M5 12h14', more: 'M5 12h.01M12 12h.01M19 12h.01'
+  card: 'M3 6h18v12H3zM3 10h18M6.500 15h4', gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4.500 3-7 8-7s8 2.500 8 7', camera: 'M4 8h4l2-3h4l2 3h4v12H4zM12 17a3.500 3.500 0 100-7 3.500 3.500 0 000 7z', image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9.500h.01', plus: 'M12 5v14M5 12h14', more: 'M5 12h.01M12 12h.01M19 12h.01'
 };
 function icon(name) {
   var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');

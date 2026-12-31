@@ -1,5 +1,5 @@
 /* Demo content: eight real registry records (data.gov.il, CC BY, 29 Dec 2026) and one made-up client. */
-window.DEMO_VERSION = 1;
+window.DEMO_VERSION = 2;
 window.demoSeed = function () {
   setup();
   var recs = [

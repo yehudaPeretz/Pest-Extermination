@@ -130,7 +130,7 @@ lib_('סיכום מקוצר - מזיקי מחסן', ['carpet_beetle'], [
 
 lib_('טרמיטים בדירות, יוני 2026', ['termites'], [
   ['identify', 'צואה שנראית כמו גרגרי חול, או עץ שנראה שלם וקורס במגע', 'Droppings like grains of sand, or wood that looks whole but collapses when touched'],
-  ['identify', 'טרמיט פורמוסי: צבע בהיר והרבה חיילים. המעוף ביוני ויולי בתחילת הערב, ועד כה אותר באזור פתח תקווה', 'Formosan termite: pale, many soldiers. Swarms in June and July in early evening, so far found around Petah Tikva'],
+  ['identify', 'טרמיט פורמוסי: צבע בהיר והרבה חיילים. המעוף מאפריל עד יולי בתחילת הערב, ועד כה אותר באזור פתח תקווה', 'Formosan termite: pale, many soldiers. Swarms from April to July in early evening, so far found around Petah Tikva'],
   ['prevention', 'לפנות עצים יבשים ופסולת עץ מסביב לבית, ולסתום סדקים ופתחים', 'Clear dead trees and wood waste around the house, and seal cracks and openings'],
   ['treatment', 'לחשוף את הקירות החיצוניים ולחפש תעלות בוץ, גם על עצים ופרגולות', 'Expose the outer walls and look for mud tubes, also on trees and pergolas'],
   ['chemical', 'מחסום כימי ופיתיון מתאימים לטרמיטי קרקע. בטרמיטי עץ יבש מטפלים בעץ עצמו', 'Soil barriers and bait suit subterranean termites. For drywood termites, treat the wood itself']
@@ -154,7 +154,7 @@ lib_('סיכום מקוצר - חולדות ועכבר', ['house_mouse'], [
 lib_('תהלוכן האורן, נובמבר 2026', ['pine_processionary'], [
   ['identify', 'קבוצות מחטים חומות-צהבהבות מנובמבר עד דצמבר הן סימן מוקדם. קן קבוע לבן וצפוף נראה מדצמבר עד מרץ', 'Yellow-brown needle clusters in November and December are an early sign. The dense white nest shows from December to March'],
   ['identify', 'דובון הקורים דומה, אבל שערותיו אינן ניתקות ואינן נשארות בקרקע', 'The web-spinning tiger moth caterpillar (Ocnogyna) looks similar, but its hairs do not break off or stay in the soil'],
-  ['treatment', 'לקצץ ענפים עם קינים עד אמצע ינואר, לפני שמופיעות השערות הצורבות, ולהשמיד באותו יום', 'Cut branches with nests by mid-January, before the stinging hairs appear, and destroy them the same day'],
+  ['treatment', 'לקצץ ענפים עם קינים מוקדם ככל האפשר, לא אחרי אמצע ינואר, ולהשמיד באותו יום. שערות צורבות יכולות להופיע כבר בזחלים צעירים, ולכן עובדים במיגון מלא', 'Cut branches with nests as early as possible, not after mid-January, and destroy them the same day. Stinging hairs can appear on young caterpillars, so work in full protective gear'],
   ['treatment', 'כשהזחלים יורדים להתגלם: להרחיק אנשים, להרטיב את הקרקע ולתת להם להיכנס אליה', 'When caterpillars descend to pupate: keep people away, wet the soil and let them enter it'],
   ['chemical', 'לא לרסס זחלים שיורדים מהעץ. הריסוס מפזר את השערות הצורבות ומחמיר את המפגע', 'Do not spray caterpillars leaving the tree. It scatters the stinging hairs and makes the hazard worse'],
   ['chemical', 'ביישוב השיטה המרכזית היא הזרקה לגזע, מאמצע נובמבר עד סוף דצמבר, לפי התווית', 'In built areas the main method is trunk injection, mid-November to the end of December, as the label says'],

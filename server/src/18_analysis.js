@@ -90,6 +90,7 @@ function analysisRules_(v, now, local, reports) {
       if (f.status === 'confirmed') { c.confirmed++; c.score += 4; } else c.score += f.confidence === 'high' ? 3 : 2;
       var where = areaNames_(v, [f.areaId]);
       c.why.push([(f.status === 'confirmed' ? 'ממצא מאושר: ' : 'ממצא שעוד לא אושר: ') + t[0] + (where ? ', ' + where : ''), (f.status === 'confirmed' ? 'Confirmed finding: ' : 'Unconfirmed finding: ') + t[1] + (where ? ', ' + where : '')]);
+      c.why = c.why.filter(function (w, i, a) { return a.findIndex(function (z) { return z[0] === w[0]; }) === i; });
     }
     (f.alternatives || []).forEach(function (a) { add(a, 1, 'אפשרות נוספת לממצא בתמונה', 'An alternative for a photo finding'); });
   });

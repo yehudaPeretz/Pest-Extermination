@@ -11,8 +11,10 @@ a{color:var(--green)}button,input,select,textarea{font:inherit;color:inherit}
 .col{display:flex;flex-direction:column;gap:14px}.col.tight{gap:6px}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row.between{justify-content:space-between}.grow{flex:1;min-width:0}
 [hidden]{display:none!important}
 /* shell */
+.head{position:sticky;top:0;z-index:5}.pilot{background:#ffd93b;color:#2b2300;font-weight:700;font-size:14px;line-height:20px;text-align:center;padding:6px 12px;padding-top:calc(6px + env(safe-area-inset-top))}
+.sqm{max-width:230px}.score .tag{align-self:flex-start}.entry{border:0;width:100%;height:70px}
 .shell{min-height:100vh;display:flex;flex-direction:column}
-.top{background:var(--deep);color:#fff;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top));display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+.top{background:var(--deep);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:10px}
 .top b{font-size:17px;flex:1}.top button{background:transparent;border:1px solid #ffffff55;color:#fff;border-radius:8px;padding:6px 10px;min-height:38px;cursor:pointer}
 .main{flex:1;width:100%;max-width:1060px;margin:0 auto;padding:18px 16px 110px}
 .demo{background:var(--amberbg);color:var(--amber);padding:8px 16px;font-size:14px;text-align:center}
@@ -22,7 +24,7 @@ a{color:var(--green)}button,input,select,textarea{font:inherit;color:inherit}
 .nav .wide{display:none}
 @media(min-width:900px){
  .shell{display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-rows:auto auto 1fr}
- .top,.demo{grid-column:1/-1}.nav{position:sticky;top:59px;height:calc(100vh - 59px);flex-direction:column;border:0;border-inline-end:1px solid var(--line);padding:14px 10px;gap:3px;grid-row:3;align-self:start}
+ .head,.demo{grid-column:1/-1}.nav{position:sticky;top:91px;height:calc(100vh - 91px);flex-direction:column;border:0;border-inline-end:1px solid var(--line);padding:14px 10px;gap:3px;grid-row:3;align-self:start}
  .nav a{flex:none;flex-direction:row;font-size:15.5px;gap:11px;padding:10px 12px;border-radius:9px}.nav a.on{background:var(--soft)}.nav a.on::before{display:none}.nav a:hover{background:var(--bg)}
  .nav .wide{display:flex}.nav .phone{display:none}.main{grid-row:3;grid-column:2;padding:28px 32px 60px;margin:0;max-width:1100px}
 }

@@ -1,6 +1,10 @@
-/* The visit: six steps from the client's door to the plan and the execution log. */
+/* The visit: seven steps from the client's door to the plan and the execution log. */
 'use strict';
-var STEPS = [['המקום', 'Site'], ['תשאול', 'Questions'], ['צילום', 'Photos'], ['ממצאים', 'Findings'], ['תוכנית', 'Plan'], ['ביצוע ויומן', 'Execution']];
+var ALL_STEPS = [['site', 'המקום', 'Site', stepSite], ['questions', 'תשאול', 'Questions', stepQuestions], ['photos', 'צילום', 'Photos', stepPhotos], ['findings', 'ממצאים', 'Findings', stepFindings], ['analysis', 'ניתוח', 'Analysis', stepAnalysis], ['plan', 'תוכנית', 'Plan', stepPlan], ['execute', 'ביצוע ויומן', 'Execution', stepExecute]];
+/** A server from before the analysis step has six steps. A surveyor stops at the analysis. */
+function steps() { return ALL_STEPS.filter(function (s) { return !(oldServer() && s[0] === 'analysis') && !(isRole('surveyor') && (s[0] === 'plan' || s[0] === 'execute')); }); }
+function stepNo(key) { return steps().map(function (s) { return s[0]; }).indexOf(key) + 1; }
+function stepName(s) { return L(s[1], s[2]); }
 var V = null; // the open visit: {visit, client, photos, ai}
 
 function visitPage(root, id, step) {
@@ -11,7 +15,7 @@ function visitPage(root, id, step) {
     var draft = store.get('draft_' + id);
     if (draft) { // edits made with no reception
       draft = JSON.parse(draft);
-      if (draft.rev === d.visit.rev && d.visit.status !== 'closed') { draft.plan = d.visit.plan; V.visit = draft; setTimeout(quietFlush, 0); toast(L('שוחזרו שינויים שלא נשמרו', 'Unsaved changes were restored')); }
+      if (draft.rev === d.visit.rev && d.visit.status !== 'closed') { draft.plan = d.visit.plan; draft.analysis = d.visit.analysis; draft.owner = d.visit.owner; V.visit = draft; setTimeout(quietFlush, 0); toast(L('שוחזרו שינויים שלא נשמרו', 'Unsaved changes were restored')); }
       else store.del('draft_' + id);
     }
     if (location.hash.indexOf('#/visit/' + id) === 0) visitDraw(root, step);
@@ -55,20 +59,22 @@ function saveMark() {
 function visitDraw(root, step) {
   var v = V.visit;
   if (v.status === 'closed') { visitClosed(root); return; }
-  step = Math.max(1, Math.min(6, Number(step) || v.step || 1));
+  var list = steps(), last = list.length;
+  step = Math.max(1, Math.min(last, Number(step) || v.step || 1));
   if (step > v.step) { v.step = step; dirty(); }
-  var body = h('div', { class: 'col' }), nav = h('div', { class: 'steps' }, STEPS.map(function (s, i) {
-    return h('button', { type: 'button', class: (i + 1 === step ? 'on' : i + 1 < v.step ? 'done' : ''), 'aria-current': i + 1 === step ? 'step' : null, onclick: function () { go('#/visit/' + v.id + '/' + (i + 1)); } }, (i + 1) + '. ' + L(s));
+  var body = h('div', { class: 'col' }), nav = h('div', { class: 'steps' }, list.map(function (s, i) {
+    return h('button', { type: 'button', class: (i + 1 === step ? 'on' : i + 1 < v.step ? 'done' : ''), 'aria-current': i + 1 === step ? 'step' : null, onclick: function () { go('#/visit/' + v.id + '/' + (i + 1)); } }, (i + 1) + '. ' + stepName(s));
   }));
   put(root, h('div', { class: 'col' },
-    h('div', { class: 'row between' }, h('div', {}, h('h1', {}, v.clientName), h('p', { class: 'mute' }, v.property.address)), h('span', { id: 'save', class: 'tag save', role: 'status' })),
+    h('div', { class: 'row between' }, h('div', {}, h('h1', {}, v.clientName), h('p', { class: 'mute' }, v.property.address + (v.surveyor ? L(' · אבחון: ', ' · Diagnosis: ') + v.surveyor : ''))), h('span', { id: 'save', class: 'tag save', role: 'status' })),
     nav, body,
     h('div', { class: 'bar' },
       step > 1 ? h('a', { class: 'btn', href: '#/visit/' + v.id + '/' + (step - 1) }, L('חזרה', 'Back')) : btn(L('מחיקת הביקור', 'Delete visit'), visitDelete, 'bad'),
-      step < 6 && h('a', { class: 'btn go', href: '#/visit/' + v.id + '/' + (step + 1) }, L('המשך: ', 'Next: ') + L(STEPS[step])))));
+      isRole('admin') && !oldServer() && btn(L('העברה למדביר אחר', 'Move to another controller'), visitHand),
+      step < last && !(list[step - 1][0] === 'analysis' && !(v.plan && v.analysis && v.analysis.approved)) && h('a', { class: 'btn go', href: '#/visit/' + v.id + '/' + (step + 1) }, L('המשך: ', 'Next: ') + stepName(list[step])))));
   saveMark();
   var on = nav.querySelector('.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
-  [stepSite, stepQuestions, stepPhotos, stepFindings, stepPlan, stepExecute][step - 1](body, v);
+  list[step - 1][3](body, v);
 }
 function redraw() { route(true); }
 function visitDelete() {
@@ -80,7 +86,7 @@ function visitClosed(root) {
   var v = V.visit;
   put(root, h('div', { class: 'col' }, h('h1', {}, v.clientName), h('p', { class: 'mute' }, v.property.address),
     h('div', { class: 'note ok' }, L('הביקור הסתיים ויומן ביצוע מס\' ' + v.logNo + ' הופק. הרשומה נעולה.', 'This visit is complete and execution log no. ' + v.logNo + ' was issued. The record is locked.')),
-    h('div', { class: 'row' }, h('a', { class: 'btn go', href: '#/log/' + v.logId }, L('ליומן הביצוע', 'Open the log'))),
+    h('div', { class: 'row' }, h('a', { class: 'btn go', href: '#/log/' + v.logId }, L('ליומן הביצוע', 'Open the log')), !oldServer() && btn(L('גבייה', 'Charge'), function () { billingStart(v.clientId, v.id); })),
     h('h2', {}, L('תמונות וממצאים', 'Photos and findings')), v.areas.map(function (a) { return areaCard(a, true); })));
 }
 
@@ -98,7 +104,7 @@ function stepSite(el, v) {
   draw();
   put(el, h('div', { class: 'card col' }, chips(p, 'siteType', L('סוג המקום', 'Type of site'), META.sites, { req: true, change: function () { dirty(); draw(); } }), extra,
     h('div', { class: 'grid' }, field(p, 'address', L('כתובת הטיפול', 'Treatment address'), { change: dirty, req: true }), field(p, 'floor', L('קומה וכניסה', 'Floor and entrance'), { change: dirty }),
-      field(p, 'totalSqm', L('שטח הבית או המבנה במ"ר', 'Size of the home or building, m²'), { type: 'number', change: dirty }), field(p, 'inspectedSqm', L('שטח שנבדק במ"ר', 'Inspected area, m²'), { type: 'number', change: dirty })),
+      field(p, 'totalSqm', L('שטח הבית או המבנה במ"ר', 'Size of the home or building, m²'), { type: 'number', change: dirty }), field(p, 'inspectedSqm', L('שטח שנבדק במ"ר', 'Inspected area, m²'), { type: 'number', change: dirty }), field(p, 'infestedSqm', L('השטח הנגוע במ"ר', 'Infested area, m²'), { type: 'number', change: dirty, hint: L('ישמש לחישוב הכמות אם לא הוזן שטח לכל אזור', 'Used for amounts when areas have no size of their own') })),
     field(p, 'notes', L('תיאור המקום', 'Site description'), { area: true, change: dirty })));
 }
 
@@ -153,7 +159,7 @@ function areaCard(a, locked) {
   };
   return h('div', { class: 'card col' }, h('div', { class: 'row between' }, h('h3', {}, a.name), h('div', { class: 'row' }, a.kind === 'exterior' && h('span', { class: 'tag' }, L('חוץ', 'Outdoors')),
     !list.length && !v.findings.some(function (f) { return f.areaId === a.id; }) && btn(L('הסרה', 'Remove'), function () { if (V.photos.some(function (p) { return p.areaId === a.id; })) { toast(L('יש למחוק קודם את התמונות באזור הזה', 'Delete the photos in this area first'), true); return; } v.areas = v.areas.filter(function (x) { return x.id !== a.id; }); dirty(); redraw(); }, 'link'))),
-    box, status, h('div', { class: 'row' }, picker(true), picker(false)), h('div', {}, btn(L('סימון ממצא בלי תמונה', 'Add a finding without a photo'), function () { findingEdit(null, a.id, ''); }, 'link')));
+    box, status, h('div', { class: 'row' }, picker(true), picker(false)), h('div', { class: 'sqm' }, field(a, 'sqm', L('שטח האזור במ"ר', 'Size of this area, m²'), { type: 'number', change: dirty })), h('div', {}, btn(L('סימון ממצא בלי תמונה', 'Add a finding without a photo'), function () { findingEdit(null, a.id, ''); }, 'link')));
 }
 function photosUpload(a, files, status, draw) {
   var failed = [], cur = V, i = 0;
@@ -212,23 +218,54 @@ function findingCard(f) {
       f.confirmBy && h('p', { class: 'small' }, L('לאימות: ', 'To verify: ') + f.confirmBy), info && f.status === 'suggested' && h('p', { class: 'small mute' }, L('סימני היכר: ', 'Key signs: ') + L(info.signs)),
       h('div', { class: 'row', style: 'margin-top:6px' }, f.status !== 'confirmed' && btn(L('אישור', 'Confirm'), function () { if (f.pestId === 'unknown' && f.type !== 'entry' && f.type !== 'conducive') { toast(L('יש לבחור מזיק לפני אישור', 'Choose a pest before confirming'), true); findingEdit(f); } else set('confirmed'); }, 'go sm'), btn(L('עריכה', 'Edit'), function () { findingEdit(f); }, 'sm'), f.status !== 'rejected' ? btn(L('דחייה', 'Reject'), function () { set('rejected'); }, 'sm') : null)));
 }
-function findingEdit(f, areaId, photoId) {
-  var v = V.visit, areas = {}, x = f ? Object.assign({}, f) : { id: uid(), areaId: areaId, photoId: photoId, type: 'live', pestId: '', source: 'manual', confidence: 'high', evidence: '', alternatives: [], confirmBy: '', note: '', status: 'confirmed' };
+/** New findings: several pests, several signs for each and several areas, saved as one finding per combination. */
+function findingsAdd(areaId, photoId, pestId) {
+  var v = V.visit, areas = {}, x = { areas: areaId ? [areaId] : [], note: '' }, rows = [{ pestId: pestId || '', types: [] }], box = h('div', { class: 'col' });
   v.areas.forEach(function (a) { areas[a.id] = [a.name, a.name]; });
-  modal(f ? L('עריכת ממצא', 'Edit finding') : L('ממצא חדש', 'New finding'), function (close) {
+  modal(L('ממצאים חדשים', 'New findings'), function (close) {
+    var draw = function () {
+      put(box, rows.map(function (r, i) {
+        var signs = h('p', { class: 'small mute' }), show = function () { signs.textContent = META.pests[r.pestId] ? L(META.pests[r.pestId].signs) : ''; }; show();
+        return h('div', { class: 'opt col' }, field(r, 'pestId', L('מזיק', 'Pest'), { options: pestOptions(true), change: show }), signs, chips(r, 'types', L('מה נמצא, אפשר לבחור כמה', 'What was found, choose any number'), META.findingTypes, { multi: true }), rows.length > 1 && h('div', {}, btn(L('הסרה', 'Remove'), function () { rows.splice(i, 1); draw(); }, 'link')));
+      }));
+    }; draw();
+    return [box, h('div', {}, btn(L('מזיק נוסף', 'Another pest'), function () { rows.push({ pestId: '', types: [] }); draw(); }, 'sm', 'plus')),
+      !photoId && v.areas.length ? chips(x, 'areas', L('איפה, אפשר לבחור כמה אזורים', 'Where, choose any number of areas'), areas, { multi: true }) : null, field(x, 'note', L('הערה', 'Note'), { area: true, max: 300 }),
+      btn(L('שמירה ואישור', 'Save and confirm'), function () {
+        if (rows.some(function (r) { return !r.pestId || !r.types.length; })) { toast(L('יש לבחור לכל שורה מזיק ולפחות סוג ממצא אחד', 'Choose a pest and at least one finding type in every row'), true); return; }
+        if (rows.some(function (r) { return r.pestId === 'unknown' && r.types.some(function (t) { return t !== 'entry' && t !== 'conducive'; }); })) { toast(L('בלי מזיק מזוהה אפשר לסמן רק נקודת כניסה או תנאי שמושך מזיקים', 'Without an identified pest, only an entry point or an attracting condition can be marked'), true); return; }
+        var added = [];
+        rows.forEach(function (r) { r.types.forEach(function (t) { (x.areas.length ? x.areas : ['']).forEach(function (a) {
+          var same = function (f) { return f.pestId === r.pestId && f.type === t && f.areaId === a && f.photoId === photoId && f.status === 'confirmed' && f.note === x.note; };
+          if (!v.findings.some(same) && !added.some(same)) added.push({ id: uid(), areaId: a, photoId: photoId, type: t, pestId: r.pestId, source: 'manual', confidence: 'high', evidence: '', alternatives: [], confirmBy: '', note: x.note, status: 'confirmed' });
+        }); }); });
+        if (v.findings.length + added.length > 80) { toast(L('אפשר לשמור עד 80 ממצאים בביקור', 'Up to 80 findings per visit'), true); return; }
+        v.findings = v.findings.concat(added); dirty(); close(); redraw();
+      }, 'go')];
+  });
+}
+function findingEdit(f, areaId, photoId, pestId) {
+  if (!f) { findingsAdd(areaId, photoId, pestId); return; }
+  var v = V.visit, areas = {}, x = Object.assign({}, f);
+  v.areas.forEach(function (a) { areas[a.id] = [a.name, a.name]; });
+  modal(L('עריכת ממצא', 'Edit finding'), function (close) {
     var signs = h('p', { class: 'small mute' }), show = function () { signs.textContent = META.pests[x.pestId] ? L(META.pests[x.pestId].signs) : ''; }; show();
     return [chips(x, 'type', L('מה נמצא', 'What was found'), META.findingTypes), field(x, 'pestId', L('מזיק', 'Pest'), { options: pestOptions(true), change: show }), signs, field(x, 'areaId', L('אזור', 'Area'), { options: areas }), field(x, 'note', L('הערה', 'Note'), { area: true, max: 300 }),
       btn(L('שמירה ואישור', 'Save and confirm'), function () {
         if (!x.type || !x.pestId) { toast(L('יש לבחור סוג ממצא ומזיק', 'Choose a finding type and a pest'), true); return; }
-        x.status = 'confirmed'; if (f) Object.assign(f, x); else v.findings.push(x);
+        x.status = 'confirmed'; Object.assign(f, x);
         dirty(); close(); redraw();
       }, 'go')];
   });
 }
 
-/* ---- 5 ---- */
+/* ---- 6; the analysis, step 5, is in extra.js ---- */
 function stepPlan(el, v) {
   var build = function () { return visitFlush().then(function () { return api('visits.plan', { id: v.id }); }).then(function (r) { V.visit = r; V.state = 'saved'; store.del('draft_' + r.id); App.home = null; redraw(); }); };
+  if (!oldServer() && (!v.plan || !v.analysis || !v.analysis.approved || v.analysis.basis !== findingsBasis(v.findings))) {
+    put(el, h('div', { class: 'card col' }, h('h2', {}, L('קודם מאשרים את הניתוח', 'Approve the analysis first')), h('p', {}, v.plan ? L('הממצאים השתנו מאז שהתוכנית נבנתה, או שהיא נבנתה לפני שנוסף שלב הניתוח. יש לנתח שוב, לאשר ולבנות תוכנית חדשה.', 'The findings changed since the plan was built, or it predates the analysis step. Analyse again, approve and build a new plan.') : L('התוכנית נבנית מהמזיקים שאישרת בשלב הניתוח.', 'The plan is built from the pests you approve in the analysis step.')), h('div', {}, h('a', { class: 'btn go', href: '#/visit/' + v.id + '/' + stepNo('analysis') }, L('לניתוח הממצאים', 'To the analysis')))));
+    return;
+  }
   if (!v.plan) {
     var n = v.findings.filter(function (f) { return f.status === 'confirmed'; }).length;
     put(el, h('div', { class: 'card col' }, h('h2', {}, L('בניית תוכנית הטיפול', 'Build the treatment plan')), h('p', {}, L('התוכנית נבנית מ-' + n + ' ממצאים מאושרים, מהתשאול וממאגר התכשירים של המשרד.', 'The plan is built from ' + n + ' confirmed findings, the questionnaire and the Ministry\'s product registry.')), h('div', {}, btn(L('בניית תוכנית', 'Build plan'), build, 'go'))));
@@ -245,7 +282,7 @@ function stepPlan(el, v) {
     h('div', { class: 'card col' }, h('div', { class: 'stage' }, h('b', {}, '2'), h('div', {}, h('h2', {}, L('טיפול ללא תכשיר', 'Treatment without chemicals')), h('p', { class: 'mute' }, L('אמצעים פיזיים ומכניים', 'Physical and mechanical means')))), h('div', {}, p.treatment.map(actionRow))),
     left ? h('div', { class: 'note row' }, h('span', { class: 'grow' }, left + ' ' + L('פעולות עוד לא סומנו. בחירת תכשיר נפתחת אחרי שכולן מסומנות, כפי שהחוק דורש לשקול.', 'actions are not marked yet. Choosing a product opens once all are marked, since the law requires considering them first.')),
       btn(L('כל הנותרות: הונחה הלקוח', 'All remaining: client instructed'), function () { all.forEach(function (a) { if (!v.progress[a.id]) v.progress[a.id] = { s: 'client', note: '' }; }); dirty(); redraw(); }, 'sm')) : null,
-    h('div', { class: 'card col' }, h('div', { class: 'stage' }, h('b', {}, '3'), h('div', {}, h('h2', {}, L('תכשיר רשום', 'Registered product')), h('p', { class: 'mute' }, L(p.advice)))), p.chemical.map(function (c) { return chemicalBlock(c, v, open); })),
+    h('div', { class: 'card col' }, h('div', { class: 'stage' }, h('b', {}, '3'), h('div', {}, h('h2', {}, L('תכשיר רשום', 'Registered product')), h('p', { class: 'mute' }, L(p.advice)))), !oldServer() && h('p', { class: 'small mute' }, L('הסיכון וסיכוי ההצלחה הם הערכה של המערכת לפי כללים קבועים: צורת התכשיר, החומר הפעיל, השטח, מי שנמצא במקום ורמת הנגיעות. הם לא נתון מהתווית.', 'Risk and chance of success are this app\'s estimate from fixed rules: product form, active ingredient, size, who is on site and infestation level. They are not label data.')), p.chemical.map(function (c) { return chemicalBlock(c, v, open); })),
     h('div', { class: 'card col tight' }, h('h2', {}, L('בטיחות', 'Safety')), h('ul', { class: 'plain' }, p.safety.map(function (s) { return h('li', {}, L(s)); }))),
     h('div', { class: 'card col tight' }, h('h2', {}, L('מעקב', 'Follow-up')), h('p', {}, L(p.followUp.text))),
     h('div', {}, btn(L('בנייה מחדש של התוכנית', 'Rebuild the plan'), function () { confirmBox(L('לבנות מחדש?', 'Rebuild?'), L('הסימונים והתכשירים שנבחרו יימחקו.', 'Marks and chosen products will be cleared.'), L('בנייה מחדש', 'Rebuild'), build); }, 'link')));
@@ -259,32 +296,32 @@ function actionRow(a) {
 function chemicalBlock(c, v, open) {
   var why = { expired: ['פגי תוקף', 'expired'], audience: ['לא מיועדים למדבירים', 'not for professionals'], fumigant: ['תכשירי איוד', 'fumigants'], restricted: ['אסורים לשימוש הזה', 'banned for this use'] };
   var blocked = Object.keys(c.blocked).map(function (k) { return c.blocked[k] + ' ' + L(why[k]); });
-  return h('div', { class: 'col' }, h('h3', {}, pestName(c.pestId)), c.notes.length ? h('ul', { class: 'plain' }, c.notes.map(function (n) { return h('li', {}, L(n)); })) : null,
+  return h('div', { class: 'col' }, h('h3', {}, pestName(c.pestId)), c.size !== undefined && h('p', { class: 'note' + (c.size && c.size.m2 ? '' : ' warn') }, sizeText(c.size)), c.notes.length ? h('ul', { class: 'plain' }, c.notes.map(function (n) { return h('li', {}, L(n)); })) : null,
     c.options.length ? c.options.map(function (o, i) { return productOption(o, i, c.pestId, v, open); }) : h('p', { class: 'note' }, L('אין במאגר תכשיר מתאים. להמשיך במניעה ובטיפול ללא תכשיר.', 'The registry has no suitable product. Continue with prevention and non-chemical treatment.')),
+    c.without && h('div', { class: 'opt' }, h('h3', {}, L('בלי תכשיר, מניעה וטיפול פיזי בלבד', 'No product, prevention and physical treatment only')), scores(c.without)),
     blocked.length ? h('p', { class: 'small mute' }, L('סוננו: ', 'Filtered out: ') + blocked.join(', ')) : null);
 }
 function productOption(o, i, pestId, v, open) {
   var on = v.products.some(function (p) { return p.regNo === o.regNo && p.pestId === pestId; });
   return h('div', { class: 'opt' + (on ? ' on' : '') },
     h('div', { class: 'row' }, h('h3', {}, o.name), h('span', { class: 'mute small num' }, L('רישום ', 'Reg. ') + o.regNo), i === 0 && h('span', { class: 'tag ok' }, L('מומלץ', 'Recommended')), o.isNew && h('span', { class: 'tag info' }, L('חדש במאגר', 'New'))),
-    h('p', {}, h('span', { class: 'mute' }, L('חומר פעיל: ', 'Active: ')), h('span', { class: 'ltr' }, o.ingredients)), h('p', {}, h('span', { class: 'mute' }, L('צורה: ', 'Form: ')), o.formulation || L(o.formName)), h('p', {}, h('span', { class: 'mute' }, L('כלי: ', 'Tool: ')), L(o.device)),
-    o.uses.length ? o.uses.map(function (u) { return h('div', { class: 'note ok' }, h('b', {}, L('מינון מהתווית: ', 'Label dose: ')), u.dose, (u.site || u.method) && h('div', { class: 'small' }, [u.site, u.method].filter(Boolean).join(' · ')), u.notes && h('div', { class: 'small' }, u.notes)); }) : null,
+    h('p', {}, h('span', { class: 'mute' }, L('חומר פעיל: ', 'Active: ')), h('span', { class: 'ltr' }, o.ingredients)), h('p', {}, h('span', { class: 'mute' }, L('צורה: ', 'Form: ')), o.formulation || L(o.formName)), h('p', {}, h('span', { class: 'mute' }, L('כלי: ', 'Tool: ')), L(o.device)), scores(o),
+    o.uses.length ? o.uses.map(function (u) { return h('div', { class: 'note ok' }, h('b', {}, L('מינון מהתווית: ', 'Label dose: ')), u.dose, u.calc && h('div', {}, h('b', {}, amountText(u.calc))), u.followUpDays && h('div', { class: 'small' }, L('ביקור חוזר לפי התווית: ', 'Return visit by the label: ') + u.followUpDays + L(' ימים', ' days')), (u.site || u.method) && h('div', { class: 'small' }, [u.site, u.method].filter(Boolean).join(' · ')), u.notes && h('div', { class: 'small' }, u.notes)); }) : o.risk ? h('p', { class: 'note warn' }, L('הכמות לא חושבה: אין במערכת מינון מאושר מהתווית. יש לקרוא את התווית.', 'No amount was calculated: the app has no approved label dose. Read the label.')) : null,
     o.reentry && h('p', {}, h('span', { class: 'mute' }, L('כניסה חוזרת: ', 'Re-entry: ')), o.reentry), o.allowedSites && h('p', {}, h('span', { class: 'mute' }, L('היכן מותר: ', 'Permitted sites: ')), o.allowedSites),
     o.why.length ? h('p', { class: 'small' }, o.why.map(function (w) { return L(w); }).join(' · ')) : null, o.warn.length ? h('ul', { class: 'plain small', style: 'color:var(--amber)' }, o.warn.map(function (w) { return h('li', {}, L(w)); })) : null,
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn sm ' + (on ? '' : 'go'), disabled: !open && !on, onclick: function () {
       if (on) v.products = v.products.filter(function (p) { return !(p.regNo === o.regNo && p.pestId === pestId); });
-      else v.products.push({ regNo: o.regNo, pestId: pestId, reason: o.why.map(function (w) { return w[0]; }).join('. '), batch: '', concentration: o.ingredients, solution: '', dose: o.uses.length === 1 ? o.uses[0].dose : '', amount: '', method: L(o.device), areas: v.plan.pests.filter(function (p) { return p.pestId === pestId; })[0].areas.slice(), areaM2: null });
+      else v.products.push({ regNo: o.regNo, pestId: pestId, reason: o.why.map(function (w) { return w[0]; }).join('. '), batch: '', concentration: o.ingredients, solution: '', dose: o.uses.length === 1 ? o.uses[0].dose : '', amount: '', method: L(o.device), areas: v.plan.pests.filter(function (p) { return p.pestId === pestId; })[0].areas.slice(), areaM2: (v.plan.pests.filter(function (p) { return p.pestId === pestId; })[0].size || {}).m2 || null });
       dirty(); redraw();
     } }, on ? L('הסרה מהטיפול', 'Remove') : L('בחירה לטיפול', 'Use this product')), o.labelUrl && h('a', { class: 'btn sm', href: o.labelUrl, target: '_blank', rel: 'noopener' }, L('התווית', 'Label')), btn(L('תמונת התווית', 'Label picture'), function () { return labelOpen(o); }, 'sm', 'image')));
 }
 
-/* ---- 6 ---- */
+/* ---- 7 ---- */
 function stepExecute(el, v) {
   var x = v.execution, p = v.plan;
-  if (!p) { put(el, empty(L('קודם בונים תוכנית טיפול.', 'Build the treatment plan first.'), h('a', { class: 'btn go', href: '#/visit/' + v.id + '/5' }, L('לתוכנית', 'To the plan')))); return; }
+  if (!p) { put(el, empty(L('קודם בונים תוכנית טיפול.', 'Build the treatment plan first.'), h('a', { class: 'btn go', href: '#/visit/' + v.id + '/' + stepNo('plan') }, L('לתוכנית', 'To the plan')))); return; }
   if (!x.start) { x.start = Date.now(); dirty(); }
   if (!x.recipientName) { x.recipientName = V.client.name; x.recipientRole = V.client.role; }
-  if (!x.followUp) x.followUp = new Date(Date.now() + p.followUp.days * 864e5).toISOString().slice(0, 10);
   if (!x.warnBefore) x.warnBefore = p.safety.map(function (s) { return s[0]; }).join('\n');
   if (!x.warnAfter) {
     var w = []; p.chemical.forEach(function (c) { c.options.forEach(function (o) { if (v.products.some(function (q) { return q.regNo === o.regNo; })) { if (o.reentry) w.push(o.name + ': ' + o.reentry); w = w.concat(o.labelWarnings); } }); });
@@ -298,7 +335,7 @@ function stepExecute(el, v) {
     h('div', { class: 'card col' }, h('h2', {}, L('מהלך הטיפול', 'The treatment')), h('div', { class: 'grid' }, time('start', L('התחלה', 'Start')), time('end', L('סיום', 'End'))), field(x, 'summary', L('מה בוצע', 'What was done'), { area: true, max: 2000, req: true, change: dirty }),
       field(x, 'warnBefore', L('אזהרות והנחיות שנמסרו מראש', 'Warnings and instructions given in advance'), { area: true, req: true, change: dirty }), field(x, 'warnAfter', L('אזהרות במהלך הטיפול ואחריו: אוורור, כניסה חוזרת, ניקוי', 'Warnings during and after: ventilation, re-entry, cleaning'), { area: true, req: true, change: dirty }),
       p.license.covers !== true && field(x, 'licenseNote', L('באיזו סמכות מבוצעת העבודה', 'Authority for doing this job'), { req: true, change: dirty, hint: L('למשל מדביר בעל רישיון מתאים שביצע את הטיפול', 'For example, a suitably licensed controller who did the work') }),
-      h('div', { class: 'grid' }, field(x, 'operator', L('מפעיל, אם יש', 'Employer, if any'), c), field(x, 'assistant', L('מדביר מסייע, אם יש', 'Assistant, if any'), { change: function () { dirty(); drawAsst(); } }), field(x, 'assistantLicense', L('מספר הרישיון של המסייע', 'Assistant\'s licence no.'), { change: dirty, mode: 'numeric' }), field(x, 'followUp', L('ביקורת חוזרת', 'Follow-up'), { type: 'date', change: dirty }))),
+      h('div', { class: 'grid' }, field(x, 'operator', L('מפעיל, אם יש', 'Employer, if any'), c), field(x, 'assistant', L('מדביר מסייע, אם יש', 'Assistant, if any'), { change: function () { dirty(); drawAsst(); } }), field(x, 'assistantLicense', L('מספר הרישיון של המסייע', 'Assistant\'s licence no.'), { change: dirty, mode: 'numeric' }))), followUpBox(v),
     h('div', { class: 'card col' }, h('h2', {}, L('מסירה וחתימות', 'Handover and signatures')), h('div', { class: 'grid' }, field(x, 'recipientName', L('שם מקבל היומן', 'Received by'), { req: true, change: dirty }), field(x, 'recipientRole', L('תפקיד', 'Role'), c)),
       h('b', {}, L('חתימת המדביר', 'Controller\'s signature')), pads.operator.el, asst, h('b', {}, L('חתימת מקבל היומן', 'Recipient\'s signature')), pads.recipient.el),
     missing,
@@ -307,7 +344,7 @@ function stepExecute(el, v) {
       return visitFlush().then(function () { return api('logs.issue', { id: v.id, signatures: { operator: pads.operator.data(), recipient: pads.recipient.data(), assistant: x.assistant ? pads.assistant.data() : null } }); })
         .then(function (r) { store.del('draft_' + v.id); V = null; App.home = null; toast(L('יומן מס\' ' + r.no + ' הופק', 'Log no. ' + r.no + ' issued')); go('#/log/' + r.logId); }, function (e) {
           if (e.code !== 'incomplete') throw e;
-          put(missing, h('div', { class: 'note bad col tight' }, h('b', {}, L('חסרים פרטי חובה:', 'Mandatory details are missing:')), h('ul', { class: 'plain' }, e.data.missing.map(function (m) { return h('li', {}, m.step === 6 ? L(m.text) : h('a', { href: m.step ? '#/visit/' + v.id + '/' + m.step : m.step === 0 ? '#/account' : '#' }, L(m.text))); }))));
+          put(missing, h('div', { class: 'note bad col tight' }, h('b', {}, L('חסרים פרטי חובה:', 'Mandatory details are missing:')), h('ul', { class: 'plain' }, e.data.missing.map(function (m) { return h('li', {}, m.step === stepNo('execute') ? L(m.text) : h('a', { href: m.step ? '#/visit/' + v.id + '/' + m.step : m.step === 0 ? '#/account' : '#' }, L(m.text))); }))));
           missing.scrollIntoView({ block: 'center' });
         });
     }, 'go block'), h('p', { class: 'small mute' }, L('אחרי ההפקה היומן נעול. אפשר להוסיף לו תיקון עם תאריך.', 'Once issued, the log is locked. A dated correction can be added.')));
