@@ -275,7 +275,7 @@ function productOption(o, i, pestId, v, open) {
       if (on) v.products = v.products.filter(function (p) { return !(p.regNo === o.regNo && p.pestId === pestId); });
       else v.products.push({ regNo: o.regNo, pestId: pestId, reason: o.why.map(function (w) { return w[0]; }).join('. '), batch: '', concentration: o.ingredients, solution: '', dose: o.uses.length === 1 ? o.uses[0].dose : '', amount: '', method: L(o.device), areas: v.plan.pests.filter(function (p) { return p.pestId === pestId; })[0].areas.slice(), areaM2: null });
       dirty(); redraw();
-    } }, on ? L('הסרה מהטיפול', 'Remove') : L('בחירה לטיפול', 'Use this product')), o.labelUrl && h('a', { class: 'btn sm', href: o.labelUrl, target: '_blank', rel: 'noopener' }, L('התווית', 'Label'))));
+    } }, on ? L('הסרה מהטיפול', 'Remove') : L('בחירה לטיפול', 'Use this product')), o.labelUrl && h('a', { class: 'btn sm', href: o.labelUrl, target: '_blank', rel: 'noopener' }, L('התווית', 'Label')), btn(L('תמונת התווית', 'Label picture'), function () { return labelOpen(o); }, 'sm', 'image')));
 }
 
 /* ---- 6 ---- */

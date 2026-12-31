@@ -336,3 +336,24 @@ test('knowledge folder: read, review, then used in the plan and the photo prompt
   s.ok('admin.knowledgeSync', {}, o.admin);
   assert.ok(!JSON.stringify(plan()).includes('לאטום ארונות'));
 });
+
+test('label pictures: known files only, saved privately, flagged when the registry label changes', () => {
+  const s = boot(), o = operator(s), jpg = '/9j/4AAQ';
+  const p = s.ok('admin.labelImages', {}, o.admin).find(x => x.regNo === '101');
+  assert.equal(p.file.source, 'ministry'); assert.equal(p.image, null);
+  let got; s.ctx.UrlFetchApp.fetch = url => { got = url; return { getResponseCode: () => 200, getBlob: () => ({ getBytes: () => [37, 80, 68, 70, 45] }) }; };
+  const f = s.ok('admin.labelFile', { regNo: '101' }, o.admin);
+  assert.equal(got, p.file.url); assert.equal(f.url, p.file.url);
+  assert.equal(s.err('admin.labelFile', { regNo: '101' }, o.t).code, 'unknown');
+  assert.equal(s.err('admin.labelFile', { regNo: '99999' }, o.admin).code, 'no_label');
+  assert.equal(s.err('admin.labelImageSave', { regNo: '101', url: 'https://evil.example/x.pdf', pages: [jpg], thumb: jpg }, o.admin).code, 'bad');
+  assert.equal(s.err('admin.labelImageSave', { regNo: '101', url: f.url, pages: ['<svg>'], thumb: jpg }, o.admin).code, 'bad_photo');
+  s.ok('admin.labelImageSave', { regNo: '101', url: f.url, pages: [jpg, jpg], thumb: jpg }, o.admin);
+  const i = s.ok('labels.thumbs', {}, o.t).find(x => x.regNo === '101');
+  assert.equal(i.pages, 2); assert.equal(i.changed, false); assert.ok(!('fileId' in i));
+  assert.equal(s.ok('labels.page', { regNo: '101', page: 1 }, o.t).data, jpg);
+  assert.equal(s.err('labels.page', { regNo: '101', page: 2 }, o.t).code, 'not_found');
+  s.ctx.withLock_(() => { const x = s.ctx.dbGet('Products', 'p_101'); x.labelUrl = 'https://documents.sviva.gov.il/new.pdf'; s.ctx.dbPut('Products', x); });
+  assert.equal(s.ok('labels.thumbs', {}, o.t)[0].changed, true);
+  for (const u of Object.values(s.ctx.MAKER_LABELS)) assert.match(u, /^https:\/\/(rpc\.co\.il|tapazol\.co\.il|www\.rimi\.co\.il)\/.+\.pdf$/);
+});

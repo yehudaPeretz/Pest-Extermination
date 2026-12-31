@@ -1,12 +1,12 @@
 /* Administrator screens: operators, registry and monitoring, labels, restrictions. */
 'use strict';
-var ADMIN_TABS = { users: ['מדבירים', 'Operators'], engines: ['מנועים בתשלום', 'Paid engines'], monitor: ['מאגר ומעקב', 'Registry and monitoring'], labels: ['תוויות ומינון', 'Labels and doses'], knowledge: ['מקורות ידע', 'Knowledge sources'], restrictions: ['הגבלות', 'Restrictions'] };
+var ADMIN_TABS = { users: ['מדבירים', 'Operators'], engines: ['מנועים בתשלום', 'Paid engines'], monitor: ['מאגר ומעקב', 'Registry and monitoring'], labels: ['תוויות ומינון', 'Labels and doses'], images: ['תמונות תוויות', 'Label pictures'], knowledge: ['מקורות ידע', 'Knowledge sources'], restrictions: ['הגבלות', 'Restrictions'] };
 function adminPage(root, tab) {
   if (App.me.role !== 'admin') { go('#/'); return; }
   tab = ADMIN_TABS[tab] ? tab : 'users';
   var body = h('div', { class: 'col' }, loading());
   put(root, h('div', { class: 'col' }, h('h1', {}, L('ניהול', 'Administration')), h('nav', { class: 'tabs' }, Object.keys(ADMIN_TABS).map(function (k) { return h('a', { href: '#/admin/' + k, class: k === tab ? 'on' : '' }, L(ADMIN_TABS[k])); })), body));
-  ({ users: adminUsers, engines: adminEngines, monitor: adminMonitor, labels: adminLabels, knowledge: adminKnowledge, restrictions: adminRestrictions })[tab](body).catch(function (e) { if (!e.handled) put(body, empty(errText(e))); });
+  ({ users: adminUsers, engines: adminEngines, monitor: adminMonitor, labels: adminLabels, images: adminImages, knowledge: adminKnowledge, restrictions: adminRestrictions })[tab](body).catch(function (e) { if (!e.handled) put(body, empty(errText(e))); });
 }
 function adminUsers(el) {
   var draw = function (list) {

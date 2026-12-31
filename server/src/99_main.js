@@ -30,6 +30,8 @@ var USER_ACTIONS = {
   'logs.email': logEmail_,
   'logs.note': logNote_,
   'registry.list': function () { return registryList_(); },
+  'labels.thumbs': function () { return labelThumbs_(); },
+  'labels.page': function (u, p) { return labelPage_(p); },
   'updates.list': function (u) { return { updates: updatesList_(false), sources: sourcesView_() }; }
 };
 var ADMIN_ACTIONS = {
@@ -42,6 +44,9 @@ var ADMIN_ACTIONS = {
   'admin.labels': function () { jobsPoll_(); return adminLabels_(); },
   'admin.labelRead': function (u, p) { return labelStart_(digits_(p.regNo)); },
   'admin.labelSave': adminLabelSave_,
+  'admin.labelImages': function () { return adminLabelImages_(); },
+  'admin.labelFile': function (u, p) { return adminLabelFile_(p); },
+  'admin.labelImageSave': function (u, p) { return adminLabelImageSave_(p); },
   'admin.restrictions': function () { return adminRestrictions_(); },
   'admin.restrictionSave': adminRestrictionSave_,
   'admin.updates': function () { return updatesList_(true); },

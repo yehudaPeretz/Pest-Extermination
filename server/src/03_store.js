@@ -3,7 +3,7 @@
  *   id | owner | parent | updated | json in up to four cells
  * Text typed by users lives only inside the JSON cell, so it can never become a formula.
  */
-var TABLES = ['Users', 'Sessions', 'Clients', 'Visits', 'Photos', 'Logs', 'Products', 'Labels', 'Restrictions', 'Updates', 'Sources', 'Jobs', 'Knowledge'];
+var TABLES = ['Users', 'Sessions', 'Clients', 'Visits', 'Photos', 'Logs', 'Products', 'Labels', 'Restrictions', 'Updates', 'Sources', 'Jobs', 'Knowledge', 'LabelImages'];
 var PARTS = 4;
 var COLS = 4 + PARTS;
 var book_ = null;
