@@ -89,12 +89,12 @@ function knowledgePrompt_() {
 }
 /** Send a few waiting files for reading. Runs hourly; reading a whole folder takes several rounds. */
 function knowledgeSubmit_() {
-  if (!aiReady_()) return 0;
+  if (!aiOn_('reading')) return 0;
   var sent = 0, waiting = dbFind('Knowledge').filter(function (k) { return k.status === 'queued'; }).slice(0, K_PER_RUN);
   waiting.forEach(function (k) {
     var ok = true, note = null;
     try {
-      batchSubmit_('knowledge', k.id, {
+      batchSubmit_('reading', 'knowledge', k.id, {
         model: prop_('CLAUDE_MODEL', CONFIG.MODEL), max_tokens: 64000, output_config: { effort: 'medium', format: { type: 'json_schema', schema: knowledgeSchema_() } },
         system: knowledgePrompt_(), messages: [{ role: 'user', content: [knowledgeBlock_(k), { type: 'text', text: 'File name: ' + k.name }] }]
       });
@@ -127,7 +127,7 @@ function knowledgeRead_(id, out) {
 }
 function knowledgeView_() {
   return {
-    folder: prop_('KNOWLEDGE_FOLDER', '') ? prop_('KNOWLEDGE_NAME', '') : '', at: Number(prop_('KNOWLEDGE_AT', 0)) || null, more: prop_('KNOWLEDGE_MORE', '') === 'true', ai: aiReady_(),
+    folder: prop_('KNOWLEDGE_FOLDER', '') ? prop_('KNOWLEDGE_NAME', '') : '', at: Number(prop_('KNOWLEDGE_AT', 0)) || null, more: prop_('KNOWLEDGE_MORE', '') === 'true', ai: aiOn_('reading'),
     files: dbFind('Knowledge').map(function (k) { return { id: k.id, fileId: k.fileId, name: k.name, status: k.status, note: k.note, summary: k.summary, used: k.items.length, waiting: k.status === 'review' ? k.draft.length : 0 }; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'he'); })
   };
 }

@@ -121,6 +121,7 @@ function photoAdd_(u, p) {
 function photoView_(f) { return { id: f.id, areaId: f.areaId, thumb: f.thumb, takenAt: f.takenAt, ai: f.ai }; }
 function photoAnalyze_(u, p) {
   var f = dbOwn('Photos', p.id, u.id), v = dbOwn('Visits', dbMeta('Photos', f.id).parent, u.id);
+  if (!aiOn_('photo')) fail_('ai_off', 'זיהוי אוטומטי כבוי. אפשר לסמן ממצאים ידנית', 'Automatic identification is off. Findings can be marked manually');
   var used = Number(CacheService.getScriptCache().get('ai' + u.id) || 0);
   if (used >= 200) fail_('rate', 'הגעתם למכסת הזיהויים. נסו שוב בעוד כמה שעות', 'You reached the identification limit. Try again in a few hours');
   CacheService.getScriptCache().put('ai' + u.id, String(used + 1), 21600);

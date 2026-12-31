@@ -1,12 +1,12 @@
 /* Administrator screens: operators, registry and monitoring, labels, restrictions. */
 'use strict';
-var ADMIN_TABS = { users: ['מדבירים', 'Operators'], monitor: ['מאגר ומעקב', 'Registry and monitoring'], labels: ['תוויות ומינון', 'Labels and doses'], knowledge: ['מקורות ידע', 'Knowledge sources'], restrictions: ['הגבלות', 'Restrictions'] };
+var ADMIN_TABS = { users: ['מדבירים', 'Operators'], engines: ['מנועים בתשלום', 'Paid engines'], monitor: ['מאגר ומעקב', 'Registry and monitoring'], labels: ['תוויות ומינון', 'Labels and doses'], knowledge: ['מקורות ידע', 'Knowledge sources'], restrictions: ['הגבלות', 'Restrictions'] };
 function adminPage(root, tab) {
   if (App.me.role !== 'admin') { go('#/'); return; }
   tab = ADMIN_TABS[tab] ? tab : 'users';
   var body = h('div', { class: 'col' }, loading());
   put(root, h('div', { class: 'col' }, h('h1', {}, L('ניהול', 'Administration')), h('nav', { class: 'tabs' }, Object.keys(ADMIN_TABS).map(function (k) { return h('a', { href: '#/admin/' + k, class: k === tab ? 'on' : '' }, L(ADMIN_TABS[k])); })), body));
-  ({ users: adminUsers, monitor: adminMonitor, labels: adminLabels, knowledge: adminKnowledge, restrictions: adminRestrictions })[tab](body).catch(function (e) { if (!e.handled) put(body, empty(errText(e))); });
+  ({ users: adminUsers, engines: adminEngines, monitor: adminMonitor, labels: adminLabels, knowledge: adminKnowledge, restrictions: adminRestrictions })[tab](body).catch(function (e) { if (!e.handled) put(body, empty(errText(e))); });
 }
 function adminUsers(el) {
   var draw = function (list) {
@@ -23,21 +23,40 @@ function adminUsers(el) {
   };
   return api('admin.users').then(draw);
 }
+/* One row per paid engine. The server enforces the switches; this screen only shows and sets them. */
+var ENGINES = {
+  photo: { name: ['זיהוי תמונות', 'Photo identification'], text: ['מופעל רק כשמדביר לוחץ "זיהוי" על תמונה. כל לחיצה היא פעולה בתשלום.', 'Runs only when an operator presses "Identify" on a photo. Each press is a paid action.'] },
+  reading: { name: ['קריאת תוויות ועדכוני המשרד', 'Label reading and Ministry updates'], text: ['קריאה אוטומטית של תווית, חיפוש עדכונים בלחיצה, וקריאת קבצים מתיקיית Drive אם חוברה.', 'Automatic label reading, searching for updates on request, and reading files from a connected Drive folder.'] },
+  weekly: { name: ['חיפוש עדכונים שבועי', 'Weekly search for updates'], text: ['רץ לבד בכל יום ראשון בבוקר, גם אם אף אחד לא נכנס לאתר.', 'Runs by itself every Sunday morning, even when nobody opens the site.'] }
+};
+function adminEngines(el) {
+  var draw = function (s) {
+    put(el, h('p', { class: 'mute' }, L('רק המנועים האלה עולים כסף. מנוע כבוי לא שולח דבר ל-Claude. כל שאר האתר עובד בלי תשלום.', 'Only these engines cost money. An engine that is off sends nothing to Claude. The rest of the site is free to run.')),
+      !s.aiKey && h('p', { class: 'note warn' }, L('עוד לא הוגדר ANTHROPIC_API_KEY במאפייני הסקריפט. עד אז גם מנוע דולק לא יפעל ולא יחויב.', 'ANTHROPIC_API_KEY is not set in the script properties. Until then, even an engine that is on will not run or cost anything.')),
+      h('div', { class: 'list' }, Object.keys(ENGINES).map(function (k) {
+        var e = ENGINES[k], on = s.engines[k], b = btn(on ? L('דולק', 'On') : L('כבוי', 'Off'), function () { return api('admin.engineSet', { engine: k, on: !on }).then(function (n) { App.home = null; draw(n); var x = document.getElementById('eng-' + k); if (x) x.focus(); }); }, 'sm switch' + (on ? ' on' : ''));
+        b.id = 'eng-' + k; b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(on)); b.setAttribute('aria-label', L(e.name));
+        return h('div', {}, h('div', { class: 'grow' }, h('b', {}, L(e.name)), h('div', { class: 'small' }, L(e.text)), h('div', { class: 'small mute' }, L('מודל: ', 'Model: '), h('span', { class: 'ltr' }, k === 'photo' ? s.photoModel : s.model))), b);
+      })),
+      h('p', { class: 'small mute' }, L('כיבוי עוצר פעולות חדשות. בקשה שכבר נשלחה תושלם ותחויב.', 'Turning an engine off stops new actions. A request already sent will finish and be charged.')));
+  };
+  return api('admin.status').then(draw);
+}
 function adminMonitor(el) {
   return Promise.all([api('admin.status'), api('admin.updates')]).then(function (r) {
     var s = r[0], pending = r[1].filter(function (u) { return u.status === 'pending'; }), again = function () { return adminMonitor(el); };
     var done = function (x) { App.home = null; toast(x.count + L(' תכשירים, ', ' products, ') + x.changes + L(' שינויים', ' changes')); return again(); };
     put(el, h('div', { class: 'card col' }, h('h2', {}, L('מאגר התכשירים', 'Product registry')), h('p', {}, s.registry.full ? L('עודכן ב-', 'Updated ') + when(s.registry.at, true) : L('המאגר המלא עוד לא נטען', 'The full registry has not been loaded')), h('p', { class: 'small mute' }, L('השרת מושך את המאגר מדי יום. אם האתר הממשלתי חוסם אותו, אפשר למשוך מהדפדפן הזה.', 'The server fetches the registry daily. If the government site blocks it, fetch it from this browser.')), h('div', { class: 'row' }, btn(L('עדכון עכשיו', 'Update now'), function () { return registryFromBrowser().then(done); }, 'go'), !DEMO && btn(L('בדיקת משיכה מהשרת', 'Test server fetch'), function () { return api('admin.registrySync').then(done); }))),
-      h('div', { class: 'card col tight' }, h('h2', {}, L('זיהוי תמונות וקריאת תוויות', 'Photo identification and label reading')), h('p', {}, s.ai ? L('פעיל. תמונות: ', 'Active. Photos: ') + s.photoModel + L('. תוויות ועדכונים: ', '. Labels and updates: ') + s.model : L('כבוי. להפעלה יש להוסיף ANTHROPIC_API_KEY במאפייני הסקריפט.', 'Off. To enable, add ANTHROPIC_API_KEY to the script properties.')), !DEMO && h('p', { class: 'small mute' }, L('הודעות דוא"ל שנותרו היום: ', 'Emails left today: ') + s.mailLeft)),
+      !DEMO && h('p', { class: 'small mute' }, L('הודעות דוא"ל שנותרו היום: ', 'Emails left today: ') + s.mailLeft),
       pending.length ? [h('h2', {}, L('פריטים לבדיקה', 'Items to review')), h('div', { class: 'list' }, pending.map(function (u) { var set = function (p) { return function () { return api('admin.updateSet', { id: u.id, publish: p }).then(again); }; }; return updateItem(u, h('div', { class: 'row' }, btn(L('פרסום למדבירים', 'Publish'), set(true), 'go sm'), btn(L('התעלמות', 'Dismiss'), set(false), 'sm'), u.kind === 'restriction' && btn(L('יצירת הגבלה', 'Create a restriction'), function () { restrictionEdit({ title: u.title[0], titleEn: u.title[1], url: u.url }, again); }, 'sm'))); }))] : null,
-      h('div', { class: 'row between' }, h('h2', {}, L('מקורות', 'Sources')), s.ai && btn(L('חיפוש עדכונים עכשיו', 'Search for updates now'), function () { return api('admin.monitorNow').then(function () { toast(L('החיפוש התחיל. התוצאות יופיעו כאן בתוך כמה שעות', 'Search started. Results will appear here within a few hours')); }); }, 'sm')),
+      h('div', { class: 'row between' }, h('h2', {}, L('מקורות', 'Sources')), s.aiKey && s.engines.reading && btn(L('חיפוש עדכונים עכשיו', 'Search for updates now'), function () { return api('admin.monitorNow').then(function () { toast(L('החיפוש התחיל. התוצאות יופיעו כאן בתוך כמה שעות', 'Search started. Results will appear here within a few hours')); }); }, 'sm')),
       sourceRows(s.sources, function (x) { return x.auto ? null : btn(L('בדקתי היום', 'Checked today'), function () { return api('admin.sourceChecked', { id: x.id }).then(again); }, 'sm'); }));
   });
 }
 function adminLabels(el) {
   var st = { none: ['', 'חסר', 'Missing'], reading: ['info', 'בקריאה', 'Reading'], review: ['warn', 'לבדיקה', 'To review'], approved: ['ok', 'מאושר', 'Approved'], failed: ['bad', 'לא נקרא', 'Unreadable'] }, s = { f: '' };
   return Promise.all([api('admin.labels'), api('admin.status')]).then(function (r) {
-    var list = r[0], ai = r[1].ai, box = h('div', { class: 'col' }), n = function (k) { return list.filter(function (l) { return l.status === k; }).length; };
+    var list = r[0], ai = r[1].aiKey && r[1].engines.reading, box = h('div', { class: 'col' }), n = function (k) { return list.filter(function (l) { return l.status === k; }).length; };
     var draw = function () { var f = list.filter(function (l) { return !s.f || l.status === s.f; }); put(box, f.length ? h('div', { class: 'list' }, f.map(function (l) { return h('div', {}, h('div', { class: 'grow' }, h('b', {}, l.name), h('div', { class: 'small mute' }, l.regNo + ' · ', h('span', { class: 'ltr' }, l.ingredients)), !l.labelUrl && h('div', { class: 'small', style: 'color:var(--amber)' }, L('אין תווית במאגר', 'No label in the registry'))), h('span', { class: 'tag ' + st[l.status][0] }, L(st[l.status][1], st[l.status][2])), btn(L('פתיחה', 'Open'), function () { labelEdit(l, ai, function () { adminLabels(el); }); }, 'sm')); })) : empty(L('אין תוויות במצב הזה.', 'No labels in this state.'))); }; draw();
     put(el, h('p', { class: 'mute' }, L('המינון מופיע רק בקובץ התווית. הוא מוצג למדבירים אחרי שהשוו אותו לתווית ואישרו.', 'Doses appear only in the label file. Operators see a dose only after someone compared it with the label and approved it.')), chips(s, 'f', L('מצב', 'Status'), Object.keys(st).reduce(function (o, k) { if (n(k)) o[k] = [st[k][1] + ' ' + n(k), st[k][2] + ' ' + n(k)]; return o; }, {}), { change: draw }), box);
   });
@@ -60,7 +79,7 @@ function adminKnowledge(el) {
     put(el, h('p', { class: 'mute' }, L('הקבצים בתיקייה נקראים פעם אחת והופכים למשפטים קצרים לפי מזיק. אחרי אישור הם משמשים בזיהוי התמונות ובתוכנית הטיפול, עם שם הקובץ. מינונים לא נלקחים מכאן, רק מתוויות.', 'Files in the folder are read once into short statements per pest. Once approved, they are used in photo identification and in the plan, with the file name. Doses are never taken from here, only from labels.')),
       h('div', { class: 'card col' }, d.folder ? h('h2', {}, L('תיקייה: ', 'Folder: ') + d.folder) : h('h2', {}, L('חיבור תיקייה מ-Google Drive', 'Connect a Google Drive folder')), d.at && h('p', { class: 'small mute' }, d.files.length + L(' קבצים, נסרק ב-', ' files, scanned ') + when(d.at, true) + L('. קבצים חדשים נאספים מדי יום.', '. New files are picked up daily.')),
         field(x, 'link', d.folder ? L('החלפת תיקייה, קישור', 'Replace the folder, link') : L('קישור לתיקייה', 'Folder link'), { dir: 'ltr', max: 500 }), h('div', { class: 'row' }, btn(L('חיבור', 'Connect'), function () { return api('admin.knowledgeFolder', x).then(draw); }, d.folder ? '' : 'go'), d.folder && btn(L('סריקה וקריאה עכשיו', 'Scan and read now'), function () { return api('admin.knowledgeSync').then(draw); }, 'go'))),
-      !d.ai && h('p', { class: 'note warn' }, L('קריאת הקבצים דורשת ANTHROPIC_API_KEY במאפייני הסקריפט.', 'Reading files needs ANTHROPIC_API_KEY in the script properties.')), d.more && h('p', { class: 'note warn' }, L('נסרקו 400 הקבצים הראשונים בלבד.', 'Only the first 400 files were scanned.')),
+      !d.ai && h('p', { class: 'note warn' }, L('קריאת הקבצים כבויה. מדליקים אותה בלשונית "מנועים בתשלום", ונדרש מפתח Claude API.', 'File reading is off. Turn it on in the "Paid engines" tab; it also needs a Claude API key.')), d.more && h('p', { class: 'note warn' }, L('נסרקו 400 הקבצים הראשונים בלבד.', 'Only the first 400 files were scanned.')),
       d.files.length ? h('div', { class: 'list' }, d.files.map(function (f) { var s = st[f.status]; return h('div', {}, h('div', { class: 'grow' }, h('b', {}, f.name), f.summary && h('div', { class: 'small' }, f.summary), f.note && h('div', { class: 'small', style: 'color:var(--amber)' }, L(f.note)), f.used ? h('div', { class: 'small mute' }, f.used + L(' משפטים בשימוש', ' statements in use')) : null), h('span', { class: 'tag ' + s[0] }, L(s[1], s[2])),
         f.status === 'review' || f.status === 'approved' ? btn(L('פתיחה', 'Open'), function () { return api('admin.knowledgeGet', { id: f.id }).then(function (k) { knowledgeEdit(k, draw); }); }, 'sm') : f.status === 'failed' ? btn(L('ניסיון חוזר', 'Retry'), function () { return api('admin.knowledgeRetry', { id: f.id }).then(draw); }, 'sm') : null); })) : null);
   };

@@ -4,6 +4,21 @@
  * waiting after about 60 seconds and those jobs can take longer.
  */
 function aiReady_() { return !!prop_('ANTHROPIC_API_KEY', ''); }
+/* Every paid call belongs to one engine. The administrator switches engines in the admin screen; all start off. */
+var AI_ENGINES = { photo: 'AI_PHOTO', reading: 'AI_READING', weekly: 'AI_WEEKLY' };
+function aiSwitch_(engine) { return prop_(AI_ENGINES[engine], 'off') === 'on'; }
+function aiOn_(engine) { return aiReady_() && aiSwitch_(engine); }
+function aiNeed_(engine) {
+  if (!aiReady_()) fail_('ai_off', 'הפעולה הזאת דורשת מפתח Claude API', 'This action needs a Claude API key');
+  if (!aiSwitch_(engine)) fail_('ai_off', 'המנוע הזה כבוי. מנהל המערכת יכול להדליק אותו במסך הניהול', 'This engine is off. The administrator can turn it on in the admin screen');
+}
+function aiEngines_() { var o = {}; Object.keys(AI_ENGINES).forEach(function (k) { o[k] = aiSwitch_(k); }); return o; }
+function aiEngineSet_(p) {
+  var name = own_(AI_ENGINES, String(p.engine || ''));
+  if (!name || typeof p.on !== 'boolean') fail_('bad', 'נתונים לא תקינים', 'Invalid data');
+  setProp_(name, p.on ? 'on' : 'off');
+  return adminStatus_();
+}
 function aiHeaders_(beta) {
   var h = { 'x-api-key': prop_('ANTHROPIC_API_KEY', ''), 'anthropic-version': '2026-10-21' };
   if (beta) h['anthropic-beta'] = beta;
@@ -65,7 +80,7 @@ function photoPrompt_(lang) {
 }
 function photoModel_() { return prop_('CLAUDE_PHOTO_MODEL', CONFIG.PHOTO_MODEL); }
 function aiPhoto_(b64, mime, context, lang) {
-  if (!aiReady_()) fail_('ai_off', 'זיהוי אוטומטי עוד לא הופעל. אפשר לסמן ממצאים ידנית', 'Automatic identification is not enabled yet. Findings can be marked manually');
+  if (!aiOn_('photo')) fail_('ai_off', 'זיהוי אוטומטי כבוי. אפשר לסמן ממצאים ידנית', 'Automatic identification is off. Findings can be marked manually');
   var model = photoModel_(), body = {
     model: model, max_tokens: 6000,
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: photoSchema_() } },
@@ -97,9 +112,10 @@ function photoClean_(o, model) {
 }
 
 /* ---- batches ---- */
-function batchSubmit_(kind, ref, params) {
+function batchSubmit_(engine, kind, ref, params) {
+  aiNeed_(engine);
   var b = JSON.parse(aiFetch_('/v1/messages/batches', 'post', { requests: [{ custom_id: kind, params: params }] }));
-  return withLock_(function () { return dbPut('Jobs', { id: newId_('j'), kind: kind, ref: ref, batchId: b.id, params: kind === 'monitor' ? params : null, turns: 0 }); });
+  return withLock_(function () { return dbPut('Jobs', { id: newId_('j'), engine: engine, kind: kind, ref: ref, batchId: b.id, params: kind === 'monitor' ? params : null, turns: 0 }); });
 }
 /** Collect finished batches. Runs hourly and when an administrator refreshes the labels screen. */
 function jobsPoll_() {
@@ -111,7 +127,7 @@ function jobsPoll_() {
       if (b.processing_status !== 'ended') return;
       var line = aiFetch_('/v1/messages/batches/' + encodeURIComponent(j.batchId) + '/results', 'get').split('\n')[0];
       var r = JSON.parse(line).result, msg = r.type === 'succeeded' ? r.message : null;
-      if (msg && msg.stop_reason === 'pause_turn' && j.params && j.turns < 3) { // the web search asked to continue
+      if (msg && msg.stop_reason === 'pause_turn' && j.params && j.turns < 3 && aiOn_(j.engine)) { // the web search asked to continue
         j.params.messages.push({ role: 'assistant', content: msg.content });
         var held = (msg.container || {}).id; if (held) j.params.container = held;
         var nb = JSON.parse(aiFetch_('/v1/messages/batches', 'post', { requests: [{ custom_id: j.kind, params: j.params }] }));
@@ -146,7 +162,7 @@ function labelSchema_() {
   });
 }
 function labelStart_(regNo) {
-  if (!aiReady_()) fail_('ai_off', 'קריאת תוויות אוטומטית דורשת מפתח Claude API', 'Automatic label reading needs a Claude API key');
+  aiNeed_('reading');
   var p = dbGet('Products', 'p_' + regNo);
   if (!p || !p.labelUrl) fail_('no_label', 'לתכשיר הזה אין תווית במאגר', 'This product has no label in the registry');
   var res;
@@ -155,7 +171,7 @@ function labelStart_(regNo) {
   var bytes = res.getBlob().getBytes();
   if (bytes.length > 20000000 || String.fromCharCode.apply(null, bytes.slice(0, 4)) !== '%PDF') fail_('label_fetch', 'הקובץ שהתקבל אינו תווית PDF. אפשר להזין ידנית', 'The file received is not a PDF label. Enter it manually');
   var h = res.getHeaders(), tag = str_(h.ETag || h.Etag || h['Last-Modified'], 100);
-  batchSubmit_('label', regNo, {
+  batchSubmit_('reading', 'label', regNo, {
     model: prop_('CLAUDE_MODEL', CONFIG.MODEL), max_tokens: 16000,
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: labelSchema_() } },
     system: 'You transcribe Israeli pesticide labels into structured data. A licensed professional checks your transcription before anyone uses it.\n' +

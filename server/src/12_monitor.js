@@ -31,7 +31,7 @@ function daily() {
   try { recheckLicenses_(); } catch (e) { console.error('licenses: ' + e); }
 }
 function hourly() { jobsPoll_(); knowledgeSubmit_(); }
-function weekly() { if (aiReady_()) monitorStart_(); remindManual_(); }
+function weekly() { if (aiOn_('weekly')) monitorStart_('weekly'); remindManual_(); }
 
 /** A changed file behind the same link also puts the approved dose on hold. */
 function labelsCheck_() {
@@ -58,9 +58,9 @@ function labelsCheck_() {
 }
 
 /** gov.il pages are drawn by JavaScript, so a plain download shows nothing. Claude's web search looks for news instead. */
-function monitorStart_() {
+function monitorStart_(engine) {
   var since = dateHe_(Number(prop_('MONITOR_AT', Date.now() - days_(30))));
-  batchSubmit_('monitor', 'web', {
+  batchSubmit_(engine, 'monitor', 'web', {
     model: prop_('CLAUDE_MODEL', CONFIG.MODEL), max_tokens: 16000,
     tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 8, allowed_domains: ['gov.il'] }],
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: obj_({ items: arr_(obj_({ titleHe: S_, titleEn: S_, detailHe: S_, published: S_, url: S_, kind: enum_(['restriction', 'guideline', 'law', 'license', 'other']) })) }) } },

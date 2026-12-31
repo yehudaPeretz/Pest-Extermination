@@ -202,6 +202,8 @@ test('photo identification: request shape, cleaning, failures', () => {
   const s = boot(), o = operator(s), v = visit(s, o.t), ph = s.ok('photos.add', { visitId: v.id, areaId: 'a1', data: '/9j/4AAQ' }, o.t);
   assert.equal(s.err('photos.analyze', { id: ph.id }, o.t).code, 'ai_off');
   s.state.props.ANTHROPIC_API_KEY = 'k';
+  assert.equal(s.err('photos.analyze', { id: ph.id }, o.t).code, 'ai_off'); // a key alone turns nothing on
+  s.ok('admin.engineSet', { engine: 'photo', on: true }, o.admin);
   let sent, reply, code = 200;
   s.ctx.UrlFetchApp.fetch = (url, opt) => { sent = { url, opt, body: JSON.parse(opt.payload) }; return { getResponseCode: () => code, getContentText: () => JSON.stringify(reply) }; };
   const out = { quality: 'good', qualityNote: '', summary: 's', findings: [{ type: 'droppings', pestId: 'house_mouse', confidence: 'medium', evidence: 'e', alternatives: ['house_mouse', 'brown_rat'], confirmBy: '' }, { type: 'bogus', pestId: 'x' }] };
@@ -217,8 +219,26 @@ test('photo identification: request shape, cleaning, failures', () => {
   code = 401; assert.equal(s.err('photos.analyze', { id: ph.id }, o.t).code, 'ai_key');
 });
 
-test('label reading stays a draft until approved', () => {
+test('paid engines start off, and an engine that is off sends nothing', () => {
   const s = boot(), o = operator(s); s.state.props.ANTHROPIC_API_KEY = 'k';
+  const calls = [];
+  s.ctx.UrlFetchApp.fetch = (url, opt) => { if (url.includes('anthropic')) calls.push(JSON.parse(opt.payload)); return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id: 'b' + calls.length, processing_status: 'in_progress' }) }; };
+  assert.deepEqual({ ...s.ok('admin.status', {}, o.admin).engines }, { photo: false, reading: false, weekly: false });
+  s.ctx.weekly(); s.ctx.knowledgeSubmit_();
+  assert.equal(s.err('admin.monitorNow', {}, o.admin).code, 'ai_off');
+  assert.equal(s.err('admin.labelRead', { regNo: '101' }, o.admin).code, 'ai_off');
+  assert.equal(calls.length, 0);
+  assert.equal(s.err('admin.engineSet', { engine: 'weekly', on: true }, o.t).code, 'unknown'); // operators cannot switch
+  assert.equal(s.err('admin.engineSet', { engine: 'toString', on: true }, o.admin).code, 'bad');
+  assert.equal(s.ok('admin.engineSet', { engine: 'weekly', on: true }, o.admin).engines.weekly, true);
+  s.ctx.weekly(); assert.equal(calls.length, 1); assert.equal(calls[0].requests[0].custom_id, 'monitor');
+  assert.equal(s.err('admin.monitorNow', {}, o.admin).code, 'ai_off'); // each switch stands alone
+  s.ok('admin.engineSet', { engine: 'weekly', on: false }, o.admin);
+  s.ctx.weekly(); assert.equal(calls.length, 1);
+});
+
+test('label reading stays a draft until approved', () => {
+  const s = boot(), o = operator(s); s.state.props.ANTHROPIC_API_KEY = 'k'; s.state.props.AI_READING = 'on';
   const label = { readable: true, uses: [{ purposes: ['תיקנים'], pest: '', site: '', method: '', dose: '10 מ"ל לליטר', mixAmount: 10, mixUnit: 'מ"ל', perLiters: 1, m2PerLiter: null, notes: '' }], allowedSites: '', reentry: '', warnings: [], firstAid: '' };
   const R = (t, bytes) => ({ getResponseCode: () => 200, getContentText: () => t, getHeaders: () => ({ ETag: 'e1' }), getBlob: () => ({ getBytes: () => bytes }) });
   s.ctx.UrlFetchApp.fetch = (url) => url.endsWith('.pdf') ? R('', [37, 80, 68, 70, 45]) : url.endsWith('/results') ? R(JSON.stringify({ result: { type: 'succeeded', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(label) }] } } }) + '\n') : R(JSON.stringify({ id: 'b1', processing_status: 'ended' }));
@@ -282,7 +302,7 @@ test('knowledge folder: read, review, then used in the plan and the photo prompt
   assert.equal(s.err('admin.knowledge', {}, o.t).code, 'unknown');
   s.ok('admin.knowledgeFolder', { link: 'https://drive.google.com/drive/folders/abcdefghij1234567890?usp=sharing' }, o.admin);
 
-  s.state.props.ANTHROPIC_API_KEY = 'k';
+  s.state.props.ANTHROPIC_API_KEY = 'k'; s.state.props.AI_READING = s.state.props.AI_PHOTO = 'on';
   const sent = [], out = { relevant: true, summary: 'סיכום', items: [['identify', 'שני פסים כהים', 'Two dark stripes'], ['prevention', 'לאטום ארונות', 'Seal cabinets'], ['chemical', 'לא ליד חום', 'Not near heat'], ['safety', 'לכסות מזון', 'Cover food'], ['bogus', 'x', 'x']].map(([kind, he, en]) => ({ pestIds: ['german_cockroach', 'nope'], kind, he, en, where: 'עמ\' 3' })) };
   const R = t => ({ getResponseCode: () => 200, getContentText: () => t, getHeaders: () => ({}) });
   s.ctx.UrlFetchApp.fetch = (url, opt) => {

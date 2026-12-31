@@ -74,6 +74,6 @@ function updatesList_(admin) {
   return dbFind('Updates').filter(function (x) { return x.status === 'info' || (admin && x.status === 'pending'); }).sort(function (a, b) { return b.at - a.at; }).slice(0, 200);
 }
 function adminStatus_() {
-  return { version: CONFIG.VERSION, ai: aiReady_(), photoModel: photoModel_(), model: prop_('CLAUDE_MODEL', CONFIG.MODEL), registry: registryInfo_(), sources: sourcesView_(), jobs: dbFind('Jobs').length,
+  return { version: CONFIG.VERSION, aiKey: aiReady_(), engines: aiEngines_(), photoModel: photoModel_(), model: prop_('CLAUDE_MODEL', CONFIG.MODEL), registry: registryInfo_(), sources: sourcesView_(), jobs: dbFind('Jobs').length,
     subscriptionEnforced: prop_('SUBSCRIPTION_ENFORCED', 'false') === 'true', mailLeft: MailApp.getRemainingDailyQuota(), appUrl: prop_('APP_URL', '') };
 }

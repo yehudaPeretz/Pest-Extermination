@@ -131,7 +131,7 @@ var OUTSIDE = [['חזית הבניין', 'Building front'], ['חצר', 'Yard'], 
 function stepPhotos(el, v) {
   var own = { name: '' }, addArea = function (name, kind) { v.areas.push({ id: uid(), name: name, kind: kind, notes: '' }); dirty(); redraw(); };
   var quick = function (list, kind) { return h('div', { class: 'chips' }, list.filter(function (r) { return !v.areas.some(function (a) { return a.name === L(r); }); }).map(function (r) { return h('button', { type: 'button', class: 'chip', onclick: function () { addArea(L(r), kind); } }, '+ ' + L(r)); })); };
-  put(el, !V.ai && h('div', { class: 'note' }, L('זיהוי אוטומטי עוד לא מופעל. אפשר לצלם ולתעד, ולסמן את הממצאים ידנית.', 'Automatic identification is not enabled yet. Take photos, and mark findings by hand.')),
+  put(el, !V.ai && h('div', { class: 'note' }, L('זיהוי אוטומטי כבוי. אפשר לצלם ולתעד, ולסמן את הממצאים ידנית.', 'Automatic identification is off. Take photos, and mark findings by hand.')),
     v.areas.map(function (a) { return areaCard(a); }),
     h('div', { class: 'card col' }, h('h2', {}, L('הוספת אזור', 'Add an area')), h('p', { class: 'small mute' }, L('בתוך הבית', 'Indoors')), quick(ROOMS, 'room'), h('p', { class: 'small mute' }, L('מחוץ לבית', 'Outdoors')), quick(OUTSIDE, 'exterior'),
       h('div', { class: 'row', style: 'align-items:flex-end' }, h('div', { class: 'grow' }, field(own, 'name', L('שם אחר', 'Another name'), { max: 60 })), btn(L('הוספה', 'Add'), function () { if (own.name.trim()) addArea(own.name.trim(), 'room'); }))));

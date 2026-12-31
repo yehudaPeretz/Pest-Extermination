@@ -10,13 +10,13 @@ var ACCOUNT_ACTIONS = {
 /** Approved operators only. */
 var USER_ACTIONS = {
   'home': function (u) {
-    return { visits: dbFind('Visits', { owner: u.id }).map(visitSummary_), clients: dbFind('Clients', { owner: u.id }), logs: dbFind('Logs', { owner: u.id }).map(logSummary_), registry: registryInfo_(), ai: aiReady_() };
+    return { visits: dbFind('Visits', { owner: u.id }).map(visitSummary_), clients: dbFind('Clients', { owner: u.id }), logs: dbFind('Logs', { owner: u.id }).map(logSummary_), registry: registryInfo_(), ai: aiOn_('photo') };
   },
   'clients.save': clientSave_,
   'visits.new': visitNew_,
   'visits.get': function (u, p) {
     var v = dbOwn('Visits', p.id, u.id);
-    return { visit: v, client: dbOwn('Clients', v.clientId, u.id), photos: dbFind('Photos', { owner: u.id, parent: v.id }).map(photoView_), ai: aiReady_() };
+    return { visit: v, client: dbOwn('Clients', v.clientId, u.id), photos: dbFind('Photos', { owner: u.id, parent: v.id }).map(photoView_), ai: aiOn_('photo') };
   },
   'visits.save': visitSave_,
   'visits.plan': visitPlan_,
@@ -57,7 +57,8 @@ var ADMIN_ACTIONS = {
   'admin.knowledgeGet': function (u, p) { return knowledgeGet_(p); },
   'admin.knowledgeApprove': function (u, p) { return knowledgeApprove_(p); },
   'admin.knowledgeRetry': function (u, p) { return knowledgeRetry_(p); },
-  'admin.monitorNow': function () { if (!aiReady_()) fail_('ai_off', 'החיפוש האוטומטי דורש מפתח Claude API', 'Automatic search needs a Claude API key'); monitorStart_(); return { ok: true }; }
+  'admin.monitorNow': function () { aiNeed_('reading'); monitorStart_('reading'); return { ok: true }; },
+  'admin.engineSet': function (u, p) { return aiEngineSet_(p); }
 };
 
 function own_(map, k) { return Object.prototype.hasOwnProperty.call(map, k) ? map[k] : null; }

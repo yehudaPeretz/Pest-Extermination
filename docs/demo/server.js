@@ -1011,6 +1011,21 @@ function planContext_() {
  * waiting after about 60 seconds and those jobs can take longer.
  */
 function aiReady_() { return !!prop_('ANTHROPIC_API_KEY', ''); }
+/* Every paid call belongs to one engine. The administrator switches engines in the admin screen; all start off. */
+var AI_ENGINES = { photo: 'AI_PHOTO', reading: 'AI_READING', weekly: 'AI_WEEKLY' };
+function aiSwitch_(engine) { return prop_(AI_ENGINES[engine], 'off') === 'on'; }
+function aiOn_(engine) { return aiReady_() && aiSwitch_(engine); }
+function aiNeed_(engine) {
+  if (!aiReady_()) fail_('ai_off', 'הפעולה הזאת דורשת מפתח Claude API', 'This action needs a Claude API key');
+  if (!aiSwitch_(engine)) fail_('ai_off', 'המנוע הזה כבוי. מנהל המערכת יכול להדליק אותו במסך הניהול', 'This engine is off. The administrator can turn it on in the admin screen');
+}
+function aiEngines_() { var o = {}; Object.keys(AI_ENGINES).forEach(function (k) { o[k] = aiSwitch_(k); }); return o; }
+function aiEngineSet_(p) {
+  var name = own_(AI_ENGINES, String(p.engine || ''));
+  if (!name || typeof p.on !== 'boolean') fail_('bad', 'נתונים לא תקינים', 'Invalid data');
+  setProp_(name, p.on ? 'on' : 'off');
+  return adminStatus_();
+}
 function aiHeaders_(beta) {
   var h = { 'x-api-key': prop_('ANTHROPIC_API_KEY', ''), 'anthropic-version': '2026-10-21' };
   if (beta) h['anthropic-beta'] = beta;
@@ -1072,7 +1087,7 @@ function photoPrompt_(lang) {
 }
 function photoModel_() { return prop_('CLAUDE_PHOTO_MODEL', CONFIG.PHOTO_MODEL); }
 function aiPhoto_(b64, mime, context, lang) {
-  if (!aiReady_()) fail_('ai_off', 'זיהוי אוטומטי עוד לא הופעל. אפשר לסמן ממצאים ידנית', 'Automatic identification is not enabled yet. Findings can be marked manually');
+  if (!aiOn_('photo')) fail_('ai_off', 'זיהוי אוטומטי כבוי. אפשר לסמן ממצאים ידנית', 'Automatic identification is off. Findings can be marked manually');
   var model = photoModel_(), body = {
     model: model, max_tokens: 6000,
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: photoSchema_() } },
@@ -1104,9 +1119,10 @@ function photoClean_(o, model) {
 }
 
 /* ---- batches ---- */
-function batchSubmit_(kind, ref, params) {
+function batchSubmit_(engine, kind, ref, params) {
+  aiNeed_(engine);
   var b = JSON.parse(aiFetch_('/v1/messages/batches', 'post', { requests: [{ custom_id: kind, params: params }] }));
-  return withLock_(function () { return dbPut('Jobs', { id: newId_('j'), kind: kind, ref: ref, batchId: b.id, params: kind === 'monitor' ? params : null, turns: 0 }); });
+  return withLock_(function () { return dbPut('Jobs', { id: newId_('j'), engine: engine, kind: kind, ref: ref, batchId: b.id, params: kind === 'monitor' ? params : null, turns: 0 }); });
 }
 /** Collect finished batches. Runs hourly and when an administrator refreshes the labels screen. */
 function jobsPoll_() {
@@ -1118,7 +1134,7 @@ function jobsPoll_() {
       if (b.processing_status !== 'ended') return;
       var line = aiFetch_('/v1/messages/batches/' + encodeURIComponent(j.batchId) + '/results', 'get').split('\n')[0];
       var r = JSON.parse(line).result, msg = r.type === 'succeeded' ? r.message : null;
-      if (msg && msg.stop_reason === 'pause_turn' && j.params && j.turns < 3) { // the web search asked to continue
+      if (msg && msg.stop_reason === 'pause_turn' && j.params && j.turns < 3 && aiOn_(j.engine)) { // the web search asked to continue
         j.params.messages.push({ role: 'assistant', content: msg.content });
         var held = (msg.container || {}).id; if (held) j.params.container = held;
         var nb = JSON.parse(aiFetch_('/v1/messages/batches', 'post', { requests: [{ custom_id: j.kind, params: j.params }] }));
@@ -1153,7 +1169,7 @@ function labelSchema_() {
   });
 }
 function labelStart_(regNo) {
-  if (!aiReady_()) fail_('ai_off', 'קריאת תוויות אוטומטית דורשת מפתח Claude API', 'Automatic label reading needs a Claude API key');
+  aiNeed_('reading');
   var p = dbGet('Products', 'p_' + regNo);
   if (!p || !p.labelUrl) fail_('no_label', 'לתכשיר הזה אין תווית במאגר', 'This product has no label in the registry');
   var res;
@@ -1162,7 +1178,7 @@ function labelStart_(regNo) {
   var bytes = res.getBlob().getBytes();
   if (bytes.length > 20000000 || String.fromCharCode.apply(null, bytes.slice(0, 4)) !== '%PDF') fail_('label_fetch', 'הקובץ שהתקבל אינו תווית PDF. אפשר להזין ידנית', 'The file received is not a PDF label. Enter it manually');
   var h = res.getHeaders(), tag = str_(h.ETag || h.Etag || h['Last-Modified'], 100);
-  batchSubmit_('label', regNo, {
+  batchSubmit_('reading', 'label', regNo, {
     model: prop_('CLAUDE_MODEL', CONFIG.MODEL), max_tokens: 16000,
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: labelSchema_() } },
     system: 'You transcribe Israeli pesticide labels into structured data. A licensed professional checks your transcription before anyone uses it.\n' +
@@ -1314,6 +1330,7 @@ function photoAdd_(u, p) {
 function photoView_(f) { return { id: f.id, areaId: f.areaId, thumb: f.thumb, takenAt: f.takenAt, ai: f.ai }; }
 function photoAnalyze_(u, p) {
   var f = dbOwn('Photos', p.id, u.id), v = dbOwn('Visits', dbMeta('Photos', f.id).parent, u.id);
+  if (!aiOn_('photo')) fail_('ai_off', 'זיהוי אוטומטי כבוי. אפשר לסמן ממצאים ידנית', 'Automatic identification is off. Findings can be marked manually');
   var used = Number(CacheService.getScriptCache().get('ai' + u.id) || 0);
   if (used >= 200) fail_('rate', 'הגעתם למכסת הזיהויים. נסו שוב בעוד כמה שעות', 'You reached the identification limit. Try again in a few hours');
   CacheService.getScriptCache().put('ai' + u.id, String(used + 1), 21600);
@@ -1489,7 +1506,7 @@ function daily() {
   try { recheckLicenses_(); } catch (e) { console.error('licenses: ' + e); }
 }
 function hourly() { jobsPoll_(); knowledgeSubmit_(); }
-function weekly() { if (aiReady_()) monitorStart_(); remindManual_(); }
+function weekly() { if (aiOn_('weekly')) monitorStart_('weekly'); remindManual_(); }
 
 /** A changed file behind the same link also puts the approved dose on hold. */
 function labelsCheck_() {
@@ -1516,9 +1533,9 @@ function labelsCheck_() {
 }
 
 /** gov.il pages are drawn by JavaScript, so a plain download shows nothing. Claude's web search looks for news instead. */
-function monitorStart_() {
+function monitorStart_(engine) {
   var since = dateHe_(Number(prop_('MONITOR_AT', Date.now() - days_(30))));
-  batchSubmit_('monitor', 'web', {
+  batchSubmit_(engine, 'monitor', 'web', {
     model: prop_('CLAUDE_MODEL', CONFIG.MODEL), max_tokens: 16000,
     tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 8, allowed_domains: ['gov.il'] }],
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: obj_({ items: arr_(obj_({ titleHe: S_, titleEn: S_, detailHe: S_, published: S_, url: S_, kind: enum_(['restriction', 'guideline', 'law', 'license', 'other']) })) }) } },
@@ -1620,7 +1637,7 @@ function updatesList_(admin) {
   return dbFind('Updates').filter(function (x) { return x.status === 'info' || (admin && x.status === 'pending'); }).sort(function (a, b) { return b.at - a.at; }).slice(0, 200);
 }
 function adminStatus_() {
-  return { version: CONFIG.VERSION, ai: aiReady_(), photoModel: photoModel_(), model: prop_('CLAUDE_MODEL', CONFIG.MODEL), registry: registryInfo_(), sources: sourcesView_(), jobs: dbFind('Jobs').length,
+  return { version: CONFIG.VERSION, aiKey: aiReady_(), engines: aiEngines_(), photoModel: photoModel_(), model: prop_('CLAUDE_MODEL', CONFIG.MODEL), registry: registryInfo_(), sources: sourcesView_(), jobs: dbFind('Jobs').length,
     subscriptionEnforced: prop_('SUBSCRIPTION_ENFORCED', 'false') === 'true', mailLeft: MailApp.getRemainingDailyQuota(), appUrl: prop_('APP_URL', '') };
 }
 
@@ -1716,12 +1733,12 @@ function knowledgePrompt_() {
 }
 /** Send a few waiting files for reading. Runs hourly; reading a whole folder takes several rounds. */
 function knowledgeSubmit_() {
-  if (!aiReady_()) return 0;
+  if (!aiOn_('reading')) return 0;
   var sent = 0, waiting = dbFind('Knowledge').filter(function (k) { return k.status === 'queued'; }).slice(0, K_PER_RUN);
   waiting.forEach(function (k) {
     var ok = true, note = null;
     try {
-      batchSubmit_('knowledge', k.id, {
+      batchSubmit_('reading', 'knowledge', k.id, {
         model: prop_('CLAUDE_MODEL', CONFIG.MODEL), max_tokens: 64000, output_config: { effort: 'medium', format: { type: 'json_schema', schema: knowledgeSchema_() } },
         system: knowledgePrompt_(), messages: [{ role: 'user', content: [knowledgeBlock_(k), { type: 'text', text: 'File name: ' + k.name }] }]
       });
@@ -1754,7 +1771,7 @@ function knowledgeRead_(id, out) {
 }
 function knowledgeView_() {
   return {
-    folder: prop_('KNOWLEDGE_FOLDER', '') ? prop_('KNOWLEDGE_NAME', '') : '', at: Number(prop_('KNOWLEDGE_AT', 0)) || null, more: prop_('KNOWLEDGE_MORE', '') === 'true', ai: aiReady_(),
+    folder: prop_('KNOWLEDGE_FOLDER', '') ? prop_('KNOWLEDGE_NAME', '') : '', at: Number(prop_('KNOWLEDGE_AT', 0)) || null, more: prop_('KNOWLEDGE_MORE', '') === 'true', ai: aiOn_('reading'),
     files: dbFind('Knowledge').map(function (k) { return { id: k.id, fileId: k.fileId, name: k.name, status: k.status, note: k.note, summary: k.summary, used: k.items.length, waiting: k.status === 'review' ? k.draft.length : 0 }; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'he'); })
   };
 }
@@ -2138,13 +2155,13 @@ var ACCOUNT_ACTIONS = {
 /** Approved operators only. */
 var USER_ACTIONS = {
   'home': function (u) {
-    return { visits: dbFind('Visits', { owner: u.id }).map(visitSummary_), clients: dbFind('Clients', { owner: u.id }), logs: dbFind('Logs', { owner: u.id }).map(logSummary_), registry: registryInfo_(), ai: aiReady_() };
+    return { visits: dbFind('Visits', { owner: u.id }).map(visitSummary_), clients: dbFind('Clients', { owner: u.id }), logs: dbFind('Logs', { owner: u.id }).map(logSummary_), registry: registryInfo_(), ai: aiOn_('photo') };
   },
   'clients.save': clientSave_,
   'visits.new': visitNew_,
   'visits.get': function (u, p) {
     var v = dbOwn('Visits', p.id, u.id);
-    return { visit: v, client: dbOwn('Clients', v.clientId, u.id), photos: dbFind('Photos', { owner: u.id, parent: v.id }).map(photoView_), ai: aiReady_() };
+    return { visit: v, client: dbOwn('Clients', v.clientId, u.id), photos: dbFind('Photos', { owner: u.id, parent: v.id }).map(photoView_), ai: aiOn_('photo') };
   },
   'visits.save': visitSave_,
   'visits.plan': visitPlan_,
@@ -2185,7 +2202,8 @@ var ADMIN_ACTIONS = {
   'admin.knowledgeGet': function (u, p) { return knowledgeGet_(p); },
   'admin.knowledgeApprove': function (u, p) { return knowledgeApprove_(p); },
   'admin.knowledgeRetry': function (u, p) { return knowledgeRetry_(p); },
-  'admin.monitorNow': function () { if (!aiReady_()) fail_('ai_off', 'החיפוש האוטומטי דורש מפתח Claude API', 'Automatic search needs a Claude API key'); monitorStart_(); return { ok: true }; }
+  'admin.monitorNow': function () { aiNeed_('reading'); monitorStart_('reading'); return { ok: true }; },
+  'admin.engineSet': function (u, p) { return aiEngineSet_(p); }
 };
 
 function own_(map, k) { return Object.prototype.hasOwnProperty.call(map, k) ? map[k] : null; }
