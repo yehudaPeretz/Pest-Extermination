@@ -21,7 +21,7 @@ a{color:var(--green)}button,input,select,textarea{font:inherit;color:inherit}
 .nav a svg{width:23px;height:23px}.nav a.on{color:var(--deep);font-weight:700}.nav a.on::before{content:"";position:absolute;top:0;width:34px;height:3px;background:var(--deep);border-radius:0 0 3px 3px}
 .nav .wide{display:none}
 @media(min-width:900px){
- .shell{display:grid;grid-template-columns:220px 1fr;grid-template-rows:auto auto 1fr}
+ .shell{display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-rows:auto auto 1fr}
  .top,.demo{grid-column:1/-1}.nav{position:sticky;top:59px;height:calc(100vh - 59px);flex-direction:column;border:0;border-inline-end:1px solid var(--line);padding:14px 10px;gap:3px;grid-row:3;align-self:start}
  .nav a{flex:none;flex-direction:row;font-size:15.5px;gap:11px;padding:10px 12px;border-radius:9px}.nav a.on{background:var(--soft)}.nav a.on::before{display:none}.nav a:hover{background:var(--bg)}
  .nav .wide{display:flex}.nav .phone{display:none}.main{grid-row:3;grid-column:2;padding:28px 32px 60px;margin:0;max-width:1100px}
