@@ -39,7 +39,9 @@ function icon(name) {
 function toast(text, bad) {
   document.querySelectorAll('.toast').forEach(function (t) { t.remove(); });
   var t = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: bad ? 'alert' : 'status' }, text);
-  document.body.appendChild(t);
+  // an open dialog covers the page, so the message has to be inside it
+  var open = document.querySelectorAll('dialog[open]');
+  (open[open.length - 1] || document.body).appendChild(t);
   setTimeout(function () { t.remove(); }, bad ? 7000 : 3500);
 }
 function errText(e) { return e && e.he ? L(e.he, e.en) : L('אירעה שגיאה. נסו שוב', 'Something went wrong. Try again'); }
@@ -87,7 +89,7 @@ function check(o, k, label, change) {
 function modal(title, build) {
   var body = h('div', { class: 'col' }), d = h('dialog', { 'aria-label': title }, h('div', { class: 'col' }, h('div', { class: 'row between' }, h('h2', {}, title), h('button', { type: 'button', class: 'btn sm', onclick: function () { d.close(); } }, L('סגירה', 'Close'))), body));
   var close = function () { d.close(); };
-  d.addEventListener('close', function () { d.remove(); });
+  d.addEventListener('close', function () { var t = d.querySelector('.toast'); if (t) document.body.appendChild(t); d.remove(); });
   document.body.appendChild(d); add(body, build(close, body)); d.showModal();
   return close;
 }

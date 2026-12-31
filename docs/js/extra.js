@@ -50,16 +50,20 @@ function stepAnalysis(el, v) {
 function visitTake(r, quiet) { V.visit = r; V.state = 'saved'; store.del('draft_' + r.id); App.home = null; if (!quiet) redraw(); }
 
 /* ---- moving a visit or a client to another person ---- */
-function personPick(title, text, except, fn) {
-  withHome(h('div'), function (d) {
-    var list = Object.keys(d.people || {}).filter(function (id) { return d.people[id].can && except.indexOf(id) < 0; });
+/** The lists of people and clients. Returns a promise, so the button that asked shows progress and errors. */
+function homeData() { return App.home ? Promise.resolve(App.home) : api('home').then(function (d) { App.home = d; return d; }); }
+function isDemoId(id) { return /^demo_/.test(id); }
+/** record: id of the visit or client that moves. Real records are not offered to demo people, and the server refuses it too. */
+function personPick(title, text, record, except, fn) {
+  return homeData().then(function (d) {
+    var all = Object.keys(d.people || {}).filter(function (id) { return d.people[id].can && except.indexOf(id) < 0; }), list = all.filter(function (id) { return isDemoId(record) || !isDemoId(id); });
     modal(title, function (close) {
-      return [h('p', {}, text), list.length ? h('div', { class: 'list' }, list.map(function (id) { return h('div', {}, h('b', { class: 'grow' }, d.people[id].name), btn(L('בחירה', 'Select'), function () { return fn(id).then(close); }, 'sm')); })) : empty(L('אין מדביר פעיל אחר.', 'There is no other active controller.'))];
+      return [h('p', {}, text), list.length ? h('div', { class: 'list' }, list.map(function (id) { return h('div', {}, h('b', { class: 'grow' }, d.people[id].name), btn(L('בחירה', 'Select'), function () { return fn(id).then(close); }, 'sm')); })) : empty(L('אין עדיין מדביר פעיל אחר להעביר אליו. מדביר מופיע כאן אחרי שנרשם באתר ואושר במסך הניהול.', 'There is no other active controller yet. A controller appears here after signing up and being approved in the admin screen.') + (all.length ? L(' מדבירי דמה מקבלים רק ביקורים ולקוחות של נתוני הדמה.', ' Demo controllers take only demo visits and clients.') : ''), isRole('admin') && h('a', { class: 'btn', href: '#/admin/users' }, L('למשתמשים והרשאות', 'Users and roles')))];
     });
   });
 }
 function visitHand() {
-  personPick(L('העברת הביקור', 'Hand over the visit'), L('הביקור, התמונות והממצאים יעברו למדביר שייבחר.', 'The visit, photos and findings will move to the controller you choose.'), [V.visit.owner], function (id) {
+  return personPick(L('העברת הביקור', 'Hand over the visit'), L('הביקור, התמונות והממצאים יעברו למדביר שייבחר.', 'The visit, photos and findings will move to the controller you choose.'), V.visit.id, [V.visit.owner], function (id) {
     return visitFlush().then(function () { return api('visits.assign', { id: V.visit.id, userId: id }); }).then(function (r) { store.del('draft_' + V.visit.id); V = null; App.home = null; toast(L('הביקור הועבר אל ', 'The visit was handed to ') + r.name); go('#/visits'); });
   });
 }
@@ -138,12 +142,12 @@ function billingPage(root, id) {
   api('billing.list').then(function (list) {
     var m = list.filter(function (x) { return x.id === id; })[0];
     if (m) { paymentPage(root, m); return; }
-    put(root, h('div', { class: 'col' }, h('div', { class: 'row between' }, h('h1', {}, L('גבייה', 'Charging')), btn(L('גבייה חדשה', 'New charge'), function () { billingStart(); }, 'go', 'plus')), billingNote(),
+    put(root, h('div', { class: 'col' }, h('div', { class: 'row between' }, h('h1', {}, L('גבייה', 'Charging')), btn(L('גבייה חדשה', 'New charge'), function () { return billingStart(); }, 'go', 'plus')), billingNote(),
       list.length ? h('div', { class: 'list' }, list.map(function (x) { return h('a', { href: '#/billing/' + x.id }, h('b', { class: 'num', style: 'min-width:34px' }, x.no), h('div', { class: 'grow' }, h('b', {}, x.client.name), h('div', { class: 'small mute' }, x.text + ' · ' + L(META.payMethods[x.method]).split(',')[0])), h('div', { class: 'col tight', style: 'align-items:flex-end' }, h('b', { class: 'num' }, nis(x.total)), h('span', { class: 'small mute num' }, when(x.at)))); })) : empty(L('עוד אין גביות.', 'No charges yet.'))));
   }).catch(function (e) { if (!e.handled) put(root, empty(errText(e))); });
 }
 function billingStart(clientId, visitId) {
-  withHome(h('div'), function (d) {
+  return homeData().then(function (d) {
     var x = { clientId: clientId || '', visitId: visitId || '', text: '', amount: null, method: '' }, clients = {}, info = h('div'), sum = h('p', { class: 'num' }), visits = h('div');
     d.clients.forEach(function (c) { var o = isRole('admin') && d.people && d.people[c.owner] ? ' · ' + d.people[c.owner].name : ''; clients[c.id] = [c.name + o, c.name + o]; });
     var drawVisits = function () { var o = {}; d.visits.forEach(function (v) { if (v.clientId === x.clientId) { var t = when(v.created) + (v.logNo ? L(', יומן ', ', log ') + v.logNo : ''); o[v.id] = [t, t]; } }); if (!o[x.visitId]) x.visitId = ''; put(visits, Object.keys(o).length ? field(x, 'visitId', L('ביקור', 'Visit'), { options: o }) : null); };

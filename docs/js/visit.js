@@ -86,7 +86,7 @@ function visitClosed(root) {
   var v = V.visit;
   put(root, h('div', { class: 'col' }, h('h1', {}, v.clientName), h('p', { class: 'mute' }, v.property.address),
     h('div', { class: 'note ok' }, L('הביקור הסתיים ויומן ביצוע מס\' ' + v.logNo + ' הופק. הרשומה נעולה.', 'This visit is complete and execution log no. ' + v.logNo + ' was issued. The record is locked.')),
-    h('div', { class: 'row' }, h('a', { class: 'btn go', href: '#/log/' + v.logId }, L('ליומן הביצוע', 'Open the log')), !oldServer() && btn(L('גבייה', 'Charge'), function () { billingStart(v.clientId, v.id); })),
+    h('div', { class: 'row' }, h('a', { class: 'btn go', href: '#/log/' + v.logId }, L('ליומן הביצוע', 'Open the log')), !oldServer() && btn(L('גבייה', 'Charge'), function () { return billingStart(v.clientId, v.id); })),
     h('h2', {}, L('תמונות וממצאים', 'Photos and findings')), v.areas.map(function (a) { return areaCard(a, true); })));
 }
 
@@ -201,7 +201,7 @@ function photoOpen(p, a, locked) {
 function stepFindings(el, v) {
   var order = { suggested: 0, confirmed: 1, rejected: 2 }, list = v.findings.slice().sort(function (a, b) { return order[a.status] - order[b.status]; });
   var open = list.filter(function (f) { return f.status === 'suggested'; }).length;
-  put(el, open ? h('div', { class: 'note warn' }, open + ' ' + L('ממצאים מהזיהוי האוטומטי מחכים לאישור שלך. רק ממצא מאושר נכנס לתוכנית.', 'findings from automatic identification await your approval. Only confirmed findings enter the plan.')) : null,
+  put(el, open ? h('div', { class: 'note warn' }, open + ' ' + L('ממצאים מחכים לזיהוי או לאישור שלך. רק ממצא מאושר נכנס לתוכנית.', 'findings await identification or your approval. Only confirmed findings enter the plan.')) : null,
     list.length ? list.map(findingCard) : empty(L('עוד אין ממצאים. אפשר לצלם בשלב הקודם או להוסיף ידנית.', 'No findings yet. Take photos in the previous step or add one by hand.')),
     h('div', {}, btn(L('הוספת ממצא', 'Add a finding'), function () { findingEdit(null, (v.areas[0] || {}).id || '', ''); }, '', 'plus')));
 }
@@ -218,28 +218,33 @@ function findingCard(f) {
       f.confirmBy && h('p', { class: 'small' }, L('לאימות: ', 'To verify: ') + f.confirmBy), info && f.status === 'suggested' && h('p', { class: 'small mute' }, L('סימני היכר: ', 'Key signs: ') + L(info.signs)),
       h('div', { class: 'row', style: 'margin-top:6px' }, f.status !== 'confirmed' && btn(L('אישור', 'Confirm'), function () { if (f.pestId === 'unknown' && f.type !== 'entry' && f.type !== 'conducive') { toast(L('יש לבחור מזיק לפני אישור', 'Choose a pest before confirming'), true); findingEdit(f); } else set('confirmed'); }, 'go sm'), btn(L('עריכה', 'Edit'), function () { findingEdit(f); }, 'sm'), f.status !== 'rejected' ? btn(L('דחייה', 'Reject'), function () { set('rejected'); }, 'sm') : null)));
 }
+/** Without an identified pest a finding is kept but waits for identification; an entry point or a condition needs none. */
+function findingStatus(pestId, type) { return pestId === 'unknown' && type !== 'entry' && type !== 'conducive' ? 'suggested' : 'confirmed'; }
 /** New findings: several pests, several signs for each and several areas, saved as one finding per combination. */
 function findingsAdd(areaId, photoId, pestId) {
-  var v = V.visit, areas = {}, x = { areas: areaId ? [areaId] : [], note: '' }, rows = [{ pestId: pestId || '', types: [] }], box = h('div', { class: 'col' });
+  var v = V.visit, areas = {}, x = { areas: areaId ? [areaId] : [], note: '' }, rows = [{ pestId: pestId || '', types: [] }], box = h('div', { class: 'col' }), wrong = h('div', { role: 'alert' });
   v.areas.forEach(function (a) { areas[a.id] = [a.name, a.name]; });
   modal(L('ממצאים חדשים', 'New findings'), function (close) {
     var draw = function () {
       put(box, rows.map(function (r, i) {
         var signs = h('p', { class: 'small mute' }), show = function () { signs.textContent = META.pests[r.pestId] ? L(META.pests[r.pestId].signs) : ''; }; show();
-        return h('div', { class: 'opt col' }, field(r, 'pestId', L('מזיק', 'Pest'), { options: pestOptions(true), change: show }), signs, chips(r, 'types', L('מה נמצא, אפשר לבחור כמה', 'What was found, choose any number'), META.findingTypes, { multi: true }), rows.length > 1 && h('div', {}, btn(L('הסרה', 'Remove'), function () { rows.splice(i, 1); draw(); }, 'link')));
+        return h('div', { class: 'opt col' }, field(r, 'pestId', L('מזיק', 'Pest'), { options: pestOptions(true), req: true, change: function () { show(); put(wrong); } }), signs, chips(r, 'types', L('מה נמצא, אפשר לבחור כמה', 'What was found, choose any number'), META.findingTypes, { multi: true, req: true, change: function () { put(wrong); } }), rows.length > 1 && h('div', {}, btn(L('הסרה', 'Remove'), function () { rows.splice(i, 1); draw(); }, 'link')));
       }));
     }; draw();
     return [box, h('div', {}, btn(L('מזיק נוסף', 'Another pest'), function () { rows.push({ pestId: '', types: [] }); draw(); }, 'sm', 'plus')),
-      !photoId && v.areas.length ? chips(x, 'areas', L('איפה, אפשר לבחור כמה אזורים', 'Where, choose any number of areas'), areas, { multi: true }) : null, field(x, 'note', L('הערה', 'Note'), { area: true, max: 300 }),
+      !photoId && v.areas.length ? chips(x, 'areas', L('איפה, אפשר לבחור כמה אזורים', 'Where, choose any number of areas'), areas, { multi: true }) : null, field(x, 'note', L('הערה', 'Note'), { area: true, max: 300 }), wrong,
       btn(L('שמירה ואישור', 'Save and confirm'), function () {
-        if (rows.some(function (r) { return !r.pestId || !r.types.length; })) { toast(L('יש לבחור לכל שורה מזיק ולפחות סוג ממצא אחד', 'Choose a pest and at least one finding type in every row'), true); return; }
-        if (rows.some(function (r) { return r.pestId === 'unknown' && r.types.some(function (t) { return t !== 'entry' && t !== 'conducive'; }); })) { toast(L('בלי מזיק מזוהה אפשר לסמן רק נקודת כניסה או תנאי שמושך מזיקים', 'Without an identified pest, only an entry point or an attracting condition can be marked'), true); return; }
+        var say = function (t) { put(wrong, h('p', { class: 'note bad' }, t)); wrong.scrollIntoView({ block: 'nearest' }); }, use = rows.filter(function (r) { return r.pestId || r.types.length; });
+        if (!use.length || use.some(function (r) { return !r.pestId || !r.types.length; })) {
+          say(use.some(function (r) { return r.types.length && !r.pestId; }) ? L('לא נשמר עדיין: חסר מזיק. אם הוא לא ידוע, יש לבחור "לא זוהה".', 'Not saved yet: choose a pest. If it is not known, choose "Not identified".') : use.length ? L('לא נשמר עדיין: יש לסמן מה נמצא, למשל פרט חי או גללים.', 'Not saved yet: mark what was found, such as a live pest or droppings.') : L('לא נשמר עדיין: יש לבחור מזיק ולסמן מה נמצא.', 'Not saved yet: choose a pest and mark what was found.'));
+          return;
+        }
         var added = [];
-        rows.forEach(function (r) { r.types.forEach(function (t) { (x.areas.length ? x.areas : ['']).forEach(function (a) {
-          var same = function (f) { return f.pestId === r.pestId && f.type === t && f.areaId === a && f.photoId === photoId && f.status === 'confirmed' && f.note === x.note; };
-          if (!v.findings.some(same) && !added.some(same)) added.push({ id: uid(), areaId: a, photoId: photoId, type: t, pestId: r.pestId, source: 'manual', confidence: 'high', evidence: '', alternatives: [], confirmBy: '', note: x.note, status: 'confirmed' });
+        use.forEach(function (r) { r.types.forEach(function (t) { (x.areas.length ? x.areas : ['']).forEach(function (a) {
+          var same = function (f) { return f.pestId === r.pestId && f.type === t && f.areaId === a && f.photoId === photoId && f.status === findingStatus(r.pestId, t) && f.note === x.note; };
+          if (!v.findings.some(same) && !added.some(same)) added.push({ id: uid(), areaId: a, photoId: photoId, type: t, pestId: r.pestId, source: 'manual', confidence: 'high', evidence: '', alternatives: [], confirmBy: '', note: x.note, status: findingStatus(r.pestId, t) });
         }); }); });
-        if (v.findings.length + added.length > 80) { toast(L('אפשר לשמור עד 80 ממצאים בביקור', 'Up to 80 findings per visit'), true); return; }
+        if (v.findings.length + added.length > 80) { say(L('אפשר לשמור עד 80 ממצאים בביקור', 'Up to 80 findings per visit')); return; }
         v.findings = v.findings.concat(added); dirty(); close(); redraw();
       }, 'go')];
   });
@@ -253,7 +258,7 @@ function findingEdit(f, areaId, photoId, pestId) {
     return [chips(x, 'type', L('מה נמצא', 'What was found'), META.findingTypes), field(x, 'pestId', L('מזיק', 'Pest'), { options: pestOptions(true), change: show }), signs, field(x, 'areaId', L('אזור', 'Area'), { options: areas }), field(x, 'note', L('הערה', 'Note'), { area: true, max: 300 }),
       btn(L('שמירה ואישור', 'Save and confirm'), function () {
         if (!x.type || !x.pestId) { toast(L('יש לבחור סוג ממצא ומזיק', 'Choose a finding type and a pest'), true); return; }
-        x.status = 'confirmed'; Object.assign(f, x);
+        x.status = findingStatus(x.pestId, x.type); Object.assign(f, x);
         dirty(); close(); redraw();
       }, 'go')];
   });
